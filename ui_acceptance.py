@@ -346,6 +346,11 @@ def scenario_lab(d, action):
         return
     existing = d.find_all(route_input(idx, 0))
     if action == "set":
+        # extra rows (e.g. left by the two-prefix negative test) are removed in the UI first
+        while d.find_all(route_input(idx, 1)):
+            n = len(d.find_all(f"{box(idx)}//input"))
+            d.click(f"({box(idx)}//button[normalize-space()='DELETE'])[{n}]")
+            time.sleep(0.3)
         if existing:
             d.fill(route_input(idx, 0), ROUTE)
         else:

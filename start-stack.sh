@@ -25,6 +25,8 @@ s=$(grep -A3 "interfaceType: N3" "$FREE5GC_DIR/config/smfcfg.yaml" | grep -oE "[
 [ "$s" = "$UPF_N3_IP" ] || die "smfcfg userplaneInformation N3 endpoint=$s but UPF listens on $UPF_N3_IP"
 pgrep -f "^\./bin/(amf|smf|upf) " >/dev/null && die "core already running (./stop-stack.sh first)"
 ns_exists "$NS_CPE" || die "lab not set up (./setup-lab.sh base first)"
+# UDR/PCF here expect hex S-NSSAI keys in SM policy data (see NOTES.md, "policy key skew").
+sudo -u "${SUDO_USER:-root}" "$D/subscriber.sh" policy-check || die "SM policy data not readable by UDR/PCF; run ./subscriber.sh policy-compat"
 
 TS=$(date +%Y%m%d-%H%M%S); L=$RUN_DIR/$TS; mkdir -p "$L"; ln -sfn "$L" "$RUN_DIR/current"
 sudo -u "${SUDO_USER:-root}" "$D/gen-config.sh"

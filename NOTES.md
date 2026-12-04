@@ -95,3 +95,42 @@ host: gNB (UE side on 10.200.1.1, N2/N3 127.0.0.2) ── UPF (N3 127.0.0.1, upf
 - Evidence: the PFCP pcap contains "192.168.10.0/24 0.0.0.0 1". gtp5g PDR 1 shows UL count 9 and drop 0.
   The mangle MARK rule was hit only by DL to 192.168.10.11. N3 UL goes 127.0.0.2:2152 -> 127.0.0.1:2152.
   The N6 capture shows only 10.100.0.2 <-> 192.168.10.11 / 10.60.0.1 (no MASQUERADE).
+
+### 2026-12-05 Phase 1: WebConsole (branch framed-route in ~/free5gc/webconsole)
+- Commits: 0e8d1c9 feat (framed routes), 5e75b67 fix (unique DOM ids), c09f65b fix (static IPv4 flag).
+  config/webuicfg.yaml and config/webuicfg-original.yaml are not committed.
+- Toolchain: `yarn build` fails with "command not found: vite" (yarn 4 runner vs the existing node_modules);
+  `npx vite build` works and is what webconsole.sh uses. No `yarn install` was run (no network installs).
+- Baseline before my changes: 5 tsc errors (pre-existing; vite build does not typecheck), 26/26 vitest.
+  After: same 5 tsc errors (one moved line), 51/51 vitest, go test ./... OK.
+- Deploy: ./webconsole.sh build|start|stop (vite build -> public/, go build -> bin/webconsole, runs as user).
+  The previous binary and public/ are saved in bin-backup/.
+- **Problem: editing any subscriber created without a static IP fails with HTTP 400** "invalid static IPv4
+  address ... IPv4 address is required". The reverse mapping used `value.staticIpAddress?.length !== 0`;
+  MongoDB omits the empty array, so `undefined !== 0` turned the switch on with an empty address. This became
+  blocking once the backend started validating static IPs (1e1f5f2). Upstream main has the same line.
+  Fixed in its own commit (c09f65b) with a regression test, so it can be a separate upstream PR.
+- **Problem: SM policy S-NSSAI key version skew (environment / WebConsole base, not framed routing).**
+  - Symptom: after saving the lab subscriber in the UI, PDU session setup fails. PCF: "Can't find UE SM Policy
+    Data in UDR"; SMF: "set sm policy association failed: 400"; AMF: "CreateSmContextRequest Error: 403".
+  - Cause: the framed-route branch is based on upstream 20332f4 (61 commits newer than the WebConsole commit
+    c40b94b pinned by the free5gc root repo). That includes 7ac565a "wip: checkpoint issue 1215 SM policy
+    S-NSSAI changes", which writes subscriber smPolicySnssaiData keys as "1-010203" (TS 29.571 style).
+    UDR (db69aa0, default.go PolicyDataUesUeIdSmDataGet) and PCF (eb57557, pcf_util.go GetSMPolicyDnnData)
+    match keys with SnssaiModelsToHex = "01010203". The Profile mapper still writes the hex form.
+  - Lab workaround: `./subscriber.sh policy-compat` adds the hex key next to the UI-written key (data only,
+    reversible). start-stack.sh refuses to start (policy-check) when the hex key is missing. **It must be
+    re-run after every UI save of the lab subscriber.**
+  - Mistake: policyData was not backed up before the first UI save; smData was. From now on
+    `subscriber.sh backup-all` snapshots every collection holding the lab SUPI.
+
+### 2026-12-05 Phase 2-4: UI acceptance and e2e
+- ui_acceptance.py drives the real UI in headless Firefox (snap geckodriver; stdlib-only W3C WebDriver
+  client in webdriver.py), then checks MongoDB after each step. Screenshots and DB snapshots go to results/.
+- results/20261205-020028-ui-all: 16/16 PASS (subscriber create, detail page, edit keeps route, cap blocks
+  with the V1 message, invalid CIDR hint, remove via UI omits the field; profile create, detail, edit, cap,
+  subscriber created from profile inherits the route). Test subscribers imsi-...0002/0003 and profile
+  framed-route-test were deleted through the API afterwards.
+- Lab subscriber: route cleared via UI (results/20261205-020210-ui-lab-clear), then set via UI
+  (results/20261205-020309-ui-lab-set); smData otherwise unchanged (only key order differs from the backup).
+- e2e full with the UI-configured route (after policy-compat): 26/26 PASS, results/20261205-020841-full.
