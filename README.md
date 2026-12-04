@@ -30,6 +30,20 @@ sudo ./teardown.sh                    # removes only what setup-lab.sh added
 ```
 Results (PASS/FAIL summary, pcaps, logs, gtp5g state) go to `results/<timestamp>-<mode>/`.
 
+WebConsole and UI tests (normal user, no sudo):
+```bash
+./webconsole.sh build && ./webconsole.sh start   # framed-route branch -> http://127.0.0.1:5000
+./ui_acceptance.py all                           # subscriber + profile UI checks (headless Firefox)
+./ui_acceptance.py lab-set                       # set FRAMED_CIDR on the lab subscriber via the UI
+./subscriber.sh policy-compat                    # REQUIRED after every UI save (see NOTES.md)
+./negative.sh                                    # no-route, no-mark, two-prefixes (+ restore each)
+```
+
+> **Policy key skew:** this WebConsole branch writes subscriber SM-policy keys as `1-010203`,
+> while the UDR/PCF pinned by this free5gc checkout read `01010203`. After saving the lab
+> subscriber in the UI, run `./subscriber.sh policy-compat`; `start-stack.sh` refuses to start
+> otherwise.
+
 Optional passwordless sudo for these scripts only: `sudoers.framed-demo`
 (install with `visudo -cf` + `install -m 0440` into `/etc/sudoers.d/`).
 

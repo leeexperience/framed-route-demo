@@ -134,3 +134,27 @@ host: gNB (UE side on 10.200.1.1, N2/N3 127.0.0.2) ── UPF (N3 127.0.0.1, upf
 - Lab subscriber: route cleared via UI (results/20261205-020210-ui-lab-clear), then set via UI
   (results/20261205-020309-ui-lab-set); smData otherwise unchanged (only key order differs from the backup).
 - e2e full with the UI-configured route (after policy-compat): 26/26 PASS, results/20261205-020841-full.
+
+### 2026-12-05 Negative tests (negative.sh) and final state
+- results/20261205-022434-negative: OVERALL PASS; every break is followed by a restore and an e2e full 26/26.
+  - N1 no-route (cleared via UI): e2e 11/26; failing exactly E6 P1 T2-T9 T.distinct. UE baseline (T1) still OK.
+    PFCP has 0 Framed-Route IEs. PDR UL count = only the UE's own 3 packets. LAN packets never reach the DN
+    (gtp5g has no PDR for them). The mark rule still matched 131 DL packets, so host rules alone are not enough.
+    Restore via UI -> 26/26 (results/20261205-022836-full).
+  - N2 no-mark (`setup-lab.sh unmark`): e2e 14/26. UL requests reach the DN (T2.nat/T6.nat PASS: 3 echo requests
+    seen), but no reply or DN-initiated packet reaches the LAN (0 seen on lan1). This reproduces the documented
+    pitfall. Restore `setup-lab.sh upf` -> 26/26 (results/20261205-022959-full).
+  - N3 two-prefixes (mongosh): the SMF rejects with "apply sm policy decision error: framed route V1 requires
+    exactly one IPv4 prefix"; no PDU session (start-stack stops at ueTun0); 0 Framed-Route IEs on N4, while
+    SBI (UDM->SMF) carried both prefixes. Restore through the UI: the edit page loads both rows with the
+    V1 limit message (results/20261205-023438-ui-lab-set, L0-over-limit-loaded-box.png); delete the extra row,
+    save -> 26/26 (results/20261205-023338-full).
+- Problems fixed in my own checks during this phase (not product bugs):
+  - P1/N3 grepped the whole control-plane pcap, which also holds SBI HTTP (the subscription JSON). Checks now
+    filter PFCP (udp 8805).
+  - run.sh's tcpdump writes buffered (no -U), so a pcap read right after session setup was truncated.
+    e2e now sends SIGUSR2 (flush) and retries.
+  - The best-effort PDR dump in e2e writes probes to /proc/gtp5g/pdr; non-existent IDs log
+    "proc_pdr_write: ... not exists" in dmesg. Harmless noise.
+- Final state: route configured through the UI (+ policy-compat), stack restarted, e2e full 26/26:
+  **results/20261205-023622-full**. WebConsole running from framed-route c09f65b.
