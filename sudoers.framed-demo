@@ -1,0 +1,1 @@
+cndi ALL=(root) NOPASSWD: /home/cndi/framed-routing-demo/setup-lab.sh, /home/cndi/framed-routing-demo/teardown.sh, /home/cndi/framed-routing-demo/start-stack.sh, /home/cndi/framed-routing-demo/stop-stack.sh, /home/cndi/framed-routing-demo/e2e.sh
