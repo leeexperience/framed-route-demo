@@ -89,6 +89,7 @@ status() {
 }
 
 need_root
+own_dirs
 case "${1:-base}" in
   base) base ;; upf) upf ;; cpe) cpe ;; status) status ;;
   *) die "usage: $0 base|upf|cpe|status" ;;

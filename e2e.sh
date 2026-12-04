@@ -6,6 +6,7 @@
 source "$(dirname "$0")/lib.sh"
 set +e   # tests decide pass/fail themselves
 need_root
+own_dirs
 MODE=${1:-smoke}
 R=$RESULTS_ROOT/$(date +%Y%m%d-%H%M%S)-$MODE; mkdir -p "$R"
 L=$(readlink -f "$RUN_DIR/current")

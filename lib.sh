@@ -52,3 +52,10 @@ upf_rules() {  # upf_rules add|del
     ipt_del mangle PREROUTING -d "$FRAMED_CIDR" -j MARK --set-mark "$DL_MARK"
   fi
 }
+
+# Root scripts create run/ and results/; keep them owned by the invoking user.
+own_dirs() {
+  [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] || return 0
+  mkdir -p "$RUN_DIR" "$RESULTS_ROOT"
+  chown "$SUDO_USER" "$RUN_DIR" "$RESULTS_ROOT"
+}

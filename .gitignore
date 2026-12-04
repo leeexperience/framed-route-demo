@@ -8,3 +8,5 @@ results/
 generated/
 # MongoDB subscriber backups
 backups/
+# Python bytecode
+__pycache__/

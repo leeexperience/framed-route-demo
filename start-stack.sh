@@ -4,6 +4,7 @@
 #   sudo ./start-stack.sh      (run with output redirected to a file, not a pipe, if unattended)
 source "$(dirname "$0")/lib.sh"
 need_root
+own_dirs
 D=$(cd "$(dirname "$0")" && pwd)
 
 # Detached start: own session, every fd redirected, so nothing holds our stdout open.
