@@ -60,7 +60,14 @@ grep -q "$FRAMED_CIDR" "$R/subscriber.json"; res E6 $? "MongoDB smData has ipv4F
 
 # --- control plane ------------------------------------------------------------
 PCAP=$(ls -t "$L"/core/*/free5gc.pcap 2>/dev/null | head -1)
-[ -n "$PCAP" ] && cp "$PCAP" "$R/core-cp.pcap" && grep -aq "$FRAMED_CIDR 0.0.0.0 1" "$PCAP"
+# run.sh's tcpdump writes buffered (no -U): SIGUSR2 makes it flush, then retry briefly.
+# PFCP only (the capture also holds SBI/HTTP, which carries the subscription JSON).
+pfcp_has_route() {
+  pkill -USR2 -f "tcpdump -i any .*-w $L/" 2>/dev/null; sleep 1
+  cp "$PCAP" "$R/core-cp.pcap" && tcpdump -r "$R/core-cp.pcap" -w "$R/pfcp.pcap" udp port 8805 2>/dev/null
+  grep -aq "$FRAMED_CIDR 0.0.0.0 1" "$R/pfcp.pcap"
+}
+[ -n "$PCAP" ] && { pfcp_has_route || pfcp_has_route || pfcp_has_route; }
 res P1 $? "PFCP Session Establishment carries Framed-Route '$FRAMED_CIDR 0.0.0.0 1'" "${PCAP:-no pcap}"
 [ -n "$UE_IP" ]; res P2 $? "PDU session up, UE IP ${UE_IP:-none}"
 
@@ -134,7 +141,7 @@ res T.n6 $? "N6 (host $VETH_DN_HOST) shows only DN/UE/framed addresses, no MASQU
   done; done
   echo "## dmesg gtp5g"; dmesg | grep -i gtp5g | tail -40
 } >"$R/state.txt" 2>&1
-cp -r "$L" "$R/stack-logs" 2>/dev/null
+rsync -a --exclude key/ "$L/" "$R/stack-logs/" 2>/dev/null || cp -r "$L" "$R/stack-logs" 2>/dev/null
 chown -R "${SUDO_USER:-root}" "$R"
 echo "TOTAL: $PASS passed, $FAIL failed  ($R)" | tee -a "$R/summary.txt"
 [ "$FAIL" -eq 0 ]

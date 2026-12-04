@@ -3,6 +3,7 @@
 #   sudo ./setup-lab.sh base   namespaces, veths, bridge, addresses, sysctls, FORWARD rules
 #   sudo ./setup-lab.sh upf    host route + DL mark for FRAMED_CIDR (needs UPF_GTP_IF up)
 #   sudo ./setup-lab.sh cpe    CPE default route into the UE tunnel (needs UE_TUN_IF up)
+#   sudo ./setup-lab.sh unmark remove only the DL mark rule (negative test)
 #   sudo ./setup-lab.sh status show what exists
 source "$(dirname "$0")/lib.sh"
 
@@ -76,6 +77,11 @@ cpe() {
   log "cpe default route -> $UE_TUN_IF"
 }
 
+unmark() {  # negative test only: remove just the DL mark rule
+  ipt_del mangle PREROUTING -d "$FRAMED_CIDR" -j MARK --set-mark "$DL_MARK"
+  log "DL mark rule removed (restore with: setup-lab.sh upf)"
+}
+
 status() {
   echo "== host"; sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter
   ip -br addr show "$VETH_CPE_HOST" 2>/dev/null; ip -br addr show "$VETH_DN_HOST" 2>/dev/null
@@ -91,6 +97,6 @@ status() {
 need_root
 own_dirs
 case "${1:-base}" in
-  base) base ;; upf) upf ;; cpe) cpe ;; status) status ;;
-  *) die "usage: $0 base|upf|cpe|status" ;;
+  base) base ;; upf) upf ;; cpe) cpe ;; status) status ;; unmark) unmark ;;
+  *) die "usage: $0 base|upf|cpe|unmark|status" ;;
 esac

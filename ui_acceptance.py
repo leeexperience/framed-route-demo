@@ -347,6 +347,14 @@ def scenario_lab(d, action):
     existing = d.find_all(route_input(idx, 0))
     if action == "set":
         # extra rows (e.g. left by the two-prefix negative test) are removed in the UI first
+        if d.find_all(route_input(idx, 1)):
+            loaded = [d.value(f"({box(idx)}//input)[{k + 1}]") for k in range(len(d.find_all(f"{box(idx)}//input")))]
+            try:
+                msg = d.text(f"{box(idx)}//*[@role='alert']")
+            except WebDriverError:
+                msg = None
+            shot(d, "L0-over-limit-loaded", box(idx))
+            res("L0", msg == LIMIT_MSG, f"over-limit data loads all rows {loaded} and shows {msg!r}")
         while d.find_all(route_input(idx, 1)):
             n = len(d.find_all(f"{box(idx)}//input"))
             d.click(f"({box(idx)}//button[normalize-space()='DELETE'])[{n}]")
