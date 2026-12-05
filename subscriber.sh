@@ -6,7 +6,9 @@
 #   ./subscriber.sh backup <file>            (smData document of the lab slice)
 #   ./subscriber.sh backup-all <dir>         (every collection holding the lab SUPI)
 #   ./subscriber.sh policy-check             (exit 1 if UDR/PCF cannot find SM policy data)
-#   ./subscriber.sh policy-compat            (add the hex S-NSSAI key UDR/PCF expect; see NOTES.md)
+#   ./subscriber.sh policy-compat            (OPTIONAL repair tool, not needed with the c40b94b-based
+#                                             WebConsole branch: adds the hex S-NSSAI key UDR/PCF read
+#                                             when a newer WebConsole wrote "1-010203"; see NOTES.md)
 source "$(dirname "$0")/lib.sh"
 COL="subscriptionData.provisionedData.smData"
 Q="{ueId:'$SUPI', servingPlmnId:'$SERVING_PLMN', 'singleNssai.sst':$SNSSAI_SST, 'singleNssai.sd':'$SNSSAI_SD'}"
@@ -34,7 +36,7 @@ case "${1:-show}" in
                   const s=p && p.smPolicySnssaiData && Object.entries(p.smPolicySnssaiData)
                     .find(([k])=>k.toLowerCase()==='$HEXKEY');
                   print(!!(s && s[1].smPolicyDnnData && s[1].smPolicyDnnData['$DNN']))")
-          [ "$ok" = true ] || { log "policyData.ues.smData has no '$HEXKEY'/$DNN entry for $SUPI (run ./subscriber.sh policy-compat)"; exit 1; }
+          [ "$ok" = true ] || { log "policyData.ues.smData has no '$HEXKEY'/$DNN entry for $SUPI (re-save the subscriber in the WebConsole UI; ./subscriber.sh policy-compat repairs data written by a newer WebConsole)"; exit 1; }
           log "SM policy data OK ($HEXKEY/$DNN)" ;;
   policy-compat)
           m "const c=db['policyData.ues.smData'], p=c.findOne({ueId:'$SUPI'});

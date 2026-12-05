@@ -24,12 +24,15 @@ u=$(yget "$FREE5GC_DIR/config/upfcfg.yaml" ifList)
 s=$(grep -A3 "interfaceType: N3" "$FREE5GC_DIR/config/smfcfg.yaml" | grep -oE "[0-9]+(\.[0-9]+){3}" | head -1)
 [ "$s" = "$UPF_N3_IP" ] || die "smfcfg userplaneInformation N3 endpoint=$s but UPF listens on $UPF_N3_IP"
 pgrep -f "^\./bin/(amf|smf|upf) " >/dev/null && die "core already running (./stop-stack.sh first)"
+sudo -u "$LAB_USER" "$D/build-fru.sh" verify || die "free-ran-ue binary is not the tested build (./build-fru.sh)"
 ns_exists "$NS_CPE" || die "lab not set up (./setup-lab.sh base first)"
-# UDR/PCF here expect hex S-NSSAI keys in SM policy data (see NOTES.md, "policy key skew").
-sudo -u "${SUDO_USER:-root}" "$D/subscriber.sh" policy-check || die "SM policy data not readable by UDR/PCF; run ./subscriber.sh policy-compat"
+# Sanity check: UDR/PCF read SM policy data under the hex S-NSSAI key (e.g. 01010203). The official
+# WebConsole branch writes it that way; a failure means the subscriber was saved by another build.
+sudo -u "$LAB_USER" "$D/subscriber.sh" policy-check ||
+  die "SM policy data not readable by UDR/PCF: re-save the subscriber with the $WEBCONSOLE_BRANCH WebConsole (README, Troubleshooting)"
 
 TS=$(date +%Y%m%d-%H%M%S); L=$RUN_DIR/$TS; mkdir -p "$L"; ln -sfn "$L" "$RUN_DIR/current"
-sudo -u "${SUDO_USER:-root}" "$D/gen-config.sh"
+sudo -u "$LAB_USER" "$D/gen-config.sh"
 cp "$GEN_DIR"/*.yaml "$L/"
 
 log "starting core -> $L/core"
@@ -50,5 +53,5 @@ wait_for "$WAIT_TIMEOUT" ns_link_exists "$NS_CPE" "$UE_TUN_IF" || die "$UE_TUN_I
 
 UE_IP=$(nsx "$NS_CPE" ip -4 -o addr show "$UE_TUN_IF" | awk '{print $4}' | cut -d/ -f1)
 echo "$UE_IP" >"$L/ue_ip"
-chown -R "${SUDO_USER:-root}" "$RUN_DIR"
+chown -R "$LAB_USER" "$RUN_DIR"
 log "stack up. UE IP $UE_IP. logs: $L"

@@ -1,7 +1,8 @@
-# Framed routing: final report (2026-12-05)
+# Framed routing: final report (2026-12-05, updated after the P6 rebase)
 
-Autonomous run covering Phases 1–5. Paths are relative to `~/framed-routing-demo/` unless absolute.
-Detailed chronology: `NOTES.md`.
+Autonomous runs covering Phases 1–5, then the P6 decision (rebase onto c40b94b) and the reproducibility work.
+Paths are relative to `~/framed-routing-demo/` unless absolute. Detailed chronology: `NOTES.md`. For the next
+teammate: `handover.md`.
 
 ## 1. Summary
 
@@ -9,34 +10,45 @@ Detailed chronology: `NOTES.md`.
 through a single PDU session, in both directions and without NAT. The framed route is configured through
 the WebConsole UI and carried by SMF and UPF into gtp5g.
 
+Final results, all on the official WebConsole branch **`framed-route-c40b94b` @ `9165e7c`**:
+
 | Item | Result |
 |---|---|
-| **Final `e2e.sh full`** (route set via UI, fresh stack) | **26 passed / 0 failed**, `results/20261205-023622-full` |
-| UI acceptance, subscriber + profile | 16/16, `results/20261205-020028-ui-all` |
-| UI loads over-limit data and shows the limit | 3/3, `results/20261205-023438-ui-lab-set` |
-| Negative tests (each restored, then 26/26 again) | 3/3 PASS, `results/20261205-022434-negative` |
-| Frontend unit tests | 51/51 (26 existing + 25 new); tsc: no new errors (5 pre-existing) |
+| **Final `e2e.sh full`** (route set via UI, fresh stack, no manual policy step) | **26 passed / 0 failed**, `results/20261205-141341-full` |
+| Key test: UI save from the broken policy state, no policy-compat, restart, e2e | 26/26, `results/20261205-135221-full` (UI save: `results/20261205-135102-ui-lab-set`) |
+| UI acceptance, subscriber + profile | 16/16, `results/20261205-134915-ui-all` |
+| Negative tests (each restored through the UI or setup-lab only, then 26/26 again) | 3/3 PASS, `results/20261205-140258-negative` |
+| Frontend unit tests | 39/39 (14 on c40b94b + 25 new); tsc 4 errors = c40b94b baseline 4 |
 | Backend `go test ./...` | OK |
 
-**Does not work / caveats**
-- **SM-policy key skew (needs your decision, see §4 P6).** Any subscriber saved by this WebConsole branch
-  cannot set up a PDU session on this core until `./subscriber.sh policy-compat` adds the key UDR/PCF read.
-  This is independent of framed routing. The lab is fixed at the data level and start-stack.sh checks it.
+Earlier results on the old `framed-route` branch (with the policy-compat workaround) are kept for reference:
+e2e `results/20261205-023622-full`, UI `results/20261205-020028-ui-all`, negative
+`results/20261205-022434-negative`, over-limit UI load `results/20261205-023438-ui-lab-set`.
+
+**Caveats**
 - SMF V1 limits, as designed by your teammate: one IPv4 prefix per DNN, single UPF, no IPv6, no dual
   connectivity. The DL mark rule on the UPF host is still a manual step; negative test N2 shows why.
+- P6 (SM-policy key skew) is **resolved** by the rebase. Nothing has to be done after a UI save.
 
-**End state now:** the stack (core, gNB, UE in fr-cpe) and the WebConsole (pid in `run/webconsole.pid`) are
-running. The lab subscriber has `ipv4FrameRouteList: [{ipv4Mask: "192.168.10.0/24"}]`, set through the UI.
+**End state now:** the stack (core, gNB, UE in fr-cpe) and the WebConsole built from `framed-route-c40b94b`
+(pid in `run/webconsole.pid`) are running. The lab subscriber has
+`ipv4FrameRouteList: [{ipv4Mask: "192.168.10.0/24"}]`, set through the UI. Its policy data holds only the
+`01010203` key that the UI wrote.
 
-## 2. WebConsole changes (`~/free5gc/webconsole`, branch `framed-route`, not pushed)
+## 2. WebConsole changes (`~/free5gc/webconsole`, pushed to `me` = leeexperience/webconsole)
 
-| Commit | What |
-|---|---|
-| `0e8d1c9` feat: configure IPv4 framed routes per DNN | the feature |
-| `5e75b67` fix(framed-route): unique element ids per slice and DNN | two slices can both have "internet" |
-| `c09f65b` fix: do not enable static IPv4 when the stored DNN has none | pre-existing bug that blocked "edit other fields" (§4 P5); separate commit so it can be its own upstream PR |
+**Official branch `framed-route-c40b94b`**, based on `c40b94b` (the WebConsole pinned by free5gc root 71e8508):
 
-Files (14 files, +504/−3 vs `20332f4`):
+| Commit | From | What |
+|---|---|---|
+| `8eb8d52` feat: configure IPv4 framed routes per DNN | `0e8d1c9` | the feature (resolver tests adapted: c40b94b's subscriber form uses `zodResolver`) |
+| `38e492b` fix(framed-route): unique element ids per slice and DNN | `5e75b67` | two slices can both have "internet" |
+| `9165e7c` fix: do not enable static IPv4 when the stored DNN has none | `c09f65b` | the bug exists on c40b94b too (regression test fails there); kept. Test-file conflict only |
+
+The old branch `framed-route` (`0e8d1c9`, `5e75b67`, `c09f65b` on upstream `20332f4`) is kept and pushed
+for reference only. Don't use it with this core (P6).
+
+Files (same content on both branches):
 - `frontend/webconsole.yaml`, `frontend/src/api/api.ts`: `FrameRouteInfo`, `DnnConfiguration.ipv4FrameRouteList`.
   The generator isn't installed, so I edited api.ts by hand and kept the spec in sync.
 - `frontend/src/lib/dtos/framed-route.ts` (new): validation of canonical IPv4 CIDR (prefix 1–32, host bits
@@ -56,6 +68,8 @@ Files (14 files, +504/−3 vs `20332f4`):
   `Ipv4FrameRouteList` with json/bson tags; verified through the API and MongoDB.
 
 **UI acceptance evidence.** `ui_acceptance.py` drives the real UI (headless Firefox), then reads MongoDB.
+The table refers to the first run. The rerun on `framed-route-c40b94b` (`results/20261205-134915-ui-all/`) has
+the same steps, files and results.
 
 | Step | Evidence |
 |---|---|
@@ -90,14 +104,16 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
 | P2 | PDU session never set up: gNB "initial context setup: missing mandatory IE" | **free-ran-ue (local binary)** | wire octet 0x71 (FOR=0); in the old binary nas.go:100 compiles to no instruction; ue/nas.go edited 4 min after the build (2026-10-06) | rebuilt HEAD into bin/free-ran-ue. Recommend `make` in ~/free-ran-ue |
 | P3 | gNB could not reach AMF; UL would go to the wrong N3 | free-ran-ue config (local edits) | `amfN2Ip 127.0.0.1` vs AMF 127.0.0.18; `upfN3Ip 127.0.0.102` vs UPF 127.0.0.1 | generated from lab.env; start-stack preflight checks amfcfg, upfcfg and smfcfg |
 | P4 | DN↔LAN forwarding would be dropped | environment (Docker) | FORWARD policy DROP | tagged ACCEPT rules upfgtp↔fr-dn-h |
-| P5 | Editing any subscriber created without a static IP → HTTP 400 "IPv4 address is required" | **WebConsole (pre-existing, also upstream main)** | `staticIpAddress?.length !== 0` with an omitted field; became blocking after backend validation 1e1f5f2 | fixed in `c09f65b` with a regression test. **Recommend a separate upstream PR** |
-| P6 | After saving the lab subscriber in the UI: PCF "Can't find UE SM Policy Data in UDR", SMF 400, AMF 403 | **WebConsole base vs UDR/PCF version skew** | branch base 20332f4 includes 7ac565a (issue 1215), which writes `smPolicySnssaiData["1-010203"]`; UDR db69aa0 / PCF eb57557 match `SnssaiModelsToHex` = `"01010203"`. The free5gc root pins WebConsole c40b94b, which is consistent with them. The Profile mapper still writes hex | lab workaround `subscriber.sh policy-compat` plus a start-stack preflight. **Decide:** (a) update UDR/PCF to the issue-1215 versions, or (b) rebase framed-route onto the root-pinned WebConsole, or (c) keep the workaround for the demo |
-| P7 | `yarn build` → "command not found: vite" | toolchain | yarn 4 runner vs existing node_modules | used `npx vite build`; a `yarn install` would probably fix it (needs network) |
-| P8 | 5 tsc errors | WebConsole (pre-existing) | ListItems, SimpleListMenu, ChangePassword, subscription.ts:426 | untouched; vite doesn't typecheck |
+| P5 | Editing any subscriber created without a static IP → HTTP 400 "IPv4 address is required" | **WebConsole (pre-existing: c40b94b and upstream main)** | `staticIpAddress?.length !== 0` with an omitted field; became blocking after backend validation 1e1f5f2 (ancestor of c40b94b) | fixed in `9165e7c` (old branch: `c09f65b`) with a regression test. **Recommend a separate upstream PR** |
+| P6 | After saving the lab subscriber in the UI: PCF "Can't find UE SM Policy Data in UDR", SMF 400, AMF 403 | **WebConsole base vs UDR/PCF version skew** | old branch base 20332f4 includes 7ac565a (issue 1215, "wip"), which writes `smPolicySnssaiData["1-010203"]`; UDR db69aa0 / PCF eb57557 match `SnssaiModelsToHex` = `"01010203"` | **Resolved (your decision: stay on pinned versions).** Rebased onto c40b94b. A UI save now replaces the policy document with the `01010203` key only; 26/26 without any manual step. `policy-compat` stays as an optional repair tool; start-stack keeps a read-only check |
+| P7 | `yarn build` → "command not found: vite" | toolchain | the installed node_modules match c40b94b's lockfile (zod 3.24.2), not the newer base | `npx vite build` (webconsole.sh). A fresh `yarn install` on c40b94b should make `yarn build` work too (untested here) |
+| P8 | 4 tsc errors on c40b94b (5 on the newer base) | WebConsole (pre-existing) | ListItems ×2, SimpleListMenu, ChangePassword | untouched; vite doesn't typecheck; branch adds none |
 | P9 | DL to the framed prefix needs a host mark rule | UPF/gtp5g design (known) | N2 | still manual (setup-lab.sh upf). Recommend that the UPF install the route and mark, or that gtp5g match framed routes without the mark |
 | P10 | Profile → subscriber drops a static IPv4 address | WebConsole (pre-existing) | `mapFromProfile` sets no `staticIpv4Address` | not changed (out of scope) |
 | P11 | Several bugs in my own scripts | lab scripts | stdout held open by background jobs, root-owned dirs, subshell counters, pcap check matching SBI, buffered tcpdump | all fixed; see NOTES.md |
 | P12 | dmesg "proc_pdr_write: ... not exists" | lab scripts | e2e's best-effort PDR dump | harmless noise |
+| P13 | Under `sudo -u` from root scripts, lab.env resolved paths to /root | lab scripts (my change) | negative run `results/20261205-135715-negative` failed at start-stack's free-ran-ue check (invalid run) | the lab user is now the owner of the repo dir; rerun passed |
+| P14 | Fresh machine would need the local free-ran-ue template edits and an unrecorded build | reproducibility | `~/free-ran-ue/config/*.yaml` locally edited; gNB console `api.ip` 10.0.1.2 upstream | gen-config reads templates from `44abc3f` and sets `api.ip`; `build-fru.sh` builds and records 44abc3f; start-stack verifies it |
 
 ## 5. Decisions made on your behalf (more conservative option each time)
 
@@ -111,27 +127,34 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
    does not preserve an `ipv6FrameRouteList` written directly to the DB.
 5. **Fixed the static-IP bug (P5)** because the required "edit other fields" acceptance step couldn't pass
    without it. It's a separate commit.
-6. **P6 handled in the data, not the code.** I didn't change upstream's key format, rebuild UDR/PCF or rebase.
-   The workaround is explicit and checked by a preflight.
+6. **P6:** first handled in the data (policy-compat). After your decision, rebased onto c40b94b. Kept the
+   static-IP fix (bug proven on c40b94b). Adapted only the tests, not the feature, to c40b94b's resolver.
+   Kept a read-only policy-check preflight in start-stack (it guards against a subscriber saved by another
+   WebConsole build).
 7. **UI tests with headless Firefox**, through the snap's geckodriver and a stdlib W3C client. Nothing
    installed and no `yarn install`.
 8. **N1 removes the route in the UI** (more realistic than mongosh). N3 uses mongosh, as requested.
 9. **Deleted UI test data** (two test subscribers, one profile) through the API after checking it. Snapshots
    are in the results dirs.
-10. **Backups instead of deletes:** the previous WebConsole binary and public/ are in bin-backup/. Lab
-    subscriber collections are in backups/ (`lab-all-*`). I backed up only smData before the first UI save;
-    since then, every collection.
+10. **Backups instead of deletes:** the previous WebConsole binary and public/ are in bin-backup/, and so is
+    the previous free-ran-ue binary (`free-ran-ue.44abc3f-20261205-0121`). Lab subscriber collections are in
+    backups/ (`lab-all-*`). I backed up only smData before the first UI save; since then, every collection.
+11. **Reproducibility:** lab.env paths follow the repo owner's home. free-ran-ue is built from `git archive`
+    of 44abc3f with `-trimpath` (local edits can't leak in). The config snapshot contains no keys, and
+    webuicfg isn't copied. The free5gc root repo isn't committed or pushed.
+12. **Pushes** only to the two allowed remotes, no force, after a secret scan of every tracked file.
 
 ## 6. For you to do manually
 
-- **Push** (nothing was pushed in this run):
-  - `~/free5gc/webconsole`: `git push me framed-route` (3 commits).
-  - `~/framed-routing-demo`: `git push` (6 local commits since a61b2b7).
-- **Decide P6** (UDR/PCF update vs rebase vs workaround) before the demo or a PR. If you keep the workaround,
-  run `./subscriber.sh policy-compat` after every UI save of the lab subscriber.
-- Optionally open a separate upstream PR for `c09f65b` (static-IP edit fix).
+- Pushes are done: `framed-route-c40b94b` and `framed-route` to `me`, the demo repo to `origin`.
+  Nothing else to push. The free5gc root repo isn't committed, by design.
+- If you want the free5gc root to record the switched submodules, that's a separate decision. The
+  README Versions table records them instead.
+- Optionally open a separate upstream PR for the static-IP fix (`9165e7c`; upstream main needs the
+  `c09f65b` version).
 - After the project: `sudo rm /etc/sudoers.d/framed-demo`.
-- Optional: `make` in `~/free-ran-ue` to replace the stale `build/free-ran-ue` (the lab uses `bin/free-ran-ue`).
+- Optional: `make` in `~/free-ran-ue` to replace the stale `build/free-ran-ue` (the lab uses `bin/free-ran-ue`
+  from `./build-fru.sh`).
 - To stop everything:
   ```bash
   sudo ./stop-stack.sh
@@ -141,43 +164,8 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
 - Not touched: the free5gc root repo's pre-existing local modifications (`cert/nrf.pem`,
   `config/smfcfg.yaml`, `config/upfcfg.yaml`, the `config-before-*` dirs) and `config/webuicfg*.yaml`.
 
-## 7. Handover draft (visualization and demo video)
+## 7. Handover (visualization and demo video)
 
-**Bring up** (order matters):
-```bash
-cd ~/framed-routing-demo
-sudo ./setup-lab.sh base          # namespaces fr-cpe, fr-lan1, fr-lan2, fr-dn; veths; FORWARD rules
-./webconsole.sh start             # http://127.0.0.1:5000  (admin / free5gc)
-./subscriber.sh policy-check      # if it fails: ./subscriber.sh policy-compat
-sudo ./start-stack.sh             # core + gNB + UE; adds route + mark; prints UE IP
-sudo ./e2e.sh full                # 26 checks, about 1 minute
-```
-**Bring down:**
-```bash
-sudo ./stop-stack.sh
-./webconsole.sh stop
-sudo ./teardown.sh                # removes only what the lab created
-```
-**Demo moments:**
-- Set or remove the route in the UI (Subscribers → edit → Framed Routes), then restart the stack.
-- `sudo ./negative.sh no-mark` shows why the mark rule is needed.
-- Manual traffic:
-  ```bash
-  sudo ip netns exec fr-lan1 ping 10.100.0.2
-  sudo ip netns exec fr-dn ping 192.168.10.12
-  ```
-
-**Data sources for the visualization**
-
-| Source | How | What it shows |
-|---|---|---|
-| gtp5g PDR counters | `echo "upfgtp <SEID> <PDR>" > /proc/gtp5g/pdr; cat /proc/gtp5g/pdr` (root; SEID 1, PDR 1 = UL in this lab) | UL/DL packet, byte and drop counts, UE IP, TEID |
-| DL mark rule counter | `iptables -t mangle -L PREROUTING -v -n -x` (comment `framed-routing-demo`) | DL packets steered to the framed prefix |
-| FORWARD counters | `iptables -L FORWARD -v -n -x` | traffic upfgtp ↔ DN |
-| Interface counters | `ip -s link show upfgtp`; `ip netns exec fr-cpe ip -s link show ueTun0`; `ip netns exec fr-cpe ip -s link` (per-LAN veths fr-v-lan1/2) | per-hop throughput: LAN → CPE → tunnel → UPF → DN |
-| Captures | `results/<ts>-full/`: `n3.pcap` (GTP-U on lo), `n6.pcap` (fr-dn-h), `dn_*.pcap`, `lan_*.pcap`, `pfcp.pcap` (N4 with the Framed-Route IE), `core-cp.pcap` (NGAP+SBI+PFCP) | packet-level flows; the Framed-Route IE; no NAT |
-| Logs | `run/current/core/*/free5gc.log` (SMF/UPF/AMF), `run/current/{gnb,ue}.log` | session setup timeline |
-| Config / state | MongoDB `subscriptionData.provisionedData.smData` (`./subscriber.sh show`), WebConsole API `GET /api/subscriber/<supi>/<plmn>` (header `Token`) | what is configured |
-| Test outcome | `results/<ts>-*/summary.txt` (PASS/FAIL lines) | ready-made status board |
-
-All IPs and names are in `lab.env`. Change them there, not in the scripts.
+**Superseded by the standalone [handover.md](handover.md)**, which covers versions, fresh-VM setup,
+bring-up/down with expected output, changing the route in the UI, a demo storyline, data sources with sample
+output, limitations and troubleshooting.

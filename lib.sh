@@ -53,9 +53,9 @@ upf_rules() {  # upf_rules add|del
   fi
 }
 
-# Root scripts create run/ and results/; keep them owned by the invoking user.
+# Root scripts create run/ and results/; keep them owned by the lab user (owner of the repo).
 own_dirs() {
-  [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] || return 0
+  [ "$(id -u)" -eq 0 ] || return 0
   mkdir -p "$RUN_DIR" "$RESULTS_ROOT"
-  chown "$SUDO_USER" "$RUN_DIR" "$RESULTS_ROOT"
+  chown "$LAB_USER" "$RUN_DIR" "$RESULTS_ROOT"
 }

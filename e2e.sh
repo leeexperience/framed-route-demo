@@ -54,7 +54,7 @@ res E4 $? "exactly one DL mark rule, -d $FRAMED_CIDR only (not $UE_POOL)" "$n ru
 u=$L/ue.yaml; y() { grep -E "^[[:space:]]*$1:" "$u" | head -1 | sed -E 's/.*: *"?([^" #]*)"?.*/\1/'; }
 [ "imsi-$(y mcc)$(y mnc)$(y msin)" = "$SUPI" ] && [ "$(y dnn)" = "$DNN" ] && [ "$(y sst)" = "$SNSSAI_SST" ] && [ "$(y sd)" = "$SNSSAI_SD" ]
 res E5 $? "ue.yaml SUPI/DNN/S-NSSAI match subscriber ($SUPI $DNN $SNSSAI_SST/$SNSSAI_SD)"
-sudo -u "${SUDO_USER:-root}" "$(dirname "$0")/subscriber.sh" show >"$R/subscriber.json" 2>&1
+sudo -u "$LAB_USER" "$(dirname "$0")/subscriber.sh" show >"$R/subscriber.json" 2>&1
 grep -q "$FRAMED_CIDR" "$R/subscriber.json"; res E6 $? "MongoDB smData has ipv4FrameRouteList $FRAMED_CIDR"
 [ -z "$(nsx "$NS_CPE" iptables -t nat -S | grep -v '^-P')" ]; res E7 $? "CPE namespace has no NAT rules"
 
@@ -142,6 +142,6 @@ res T.n6 $? "N6 (host $VETH_DN_HOST) shows only DN/UE/framed addresses, no MASQU
   echo "## dmesg gtp5g"; dmesg | grep -i gtp5g | tail -40
 } >"$R/state.txt" 2>&1
 rsync -a --exclude key/ "$L/" "$R/stack-logs/" 2>/dev/null || cp -r "$L" "$R/stack-logs" 2>/dev/null
-chown -R "${SUDO_USER:-root}" "$R"
+chown -R "$LAB_USER" "$R"
 echo "TOTAL: $PASS passed, $FAIL failed  ($R)" | tee -a "$R/summary.txt"
 [ "$FAIL" -eq 0 ]

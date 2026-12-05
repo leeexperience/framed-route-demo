@@ -158,3 +158,53 @@ host: gNB (UE side on 10.200.1.1, N2/N3 127.0.0.2) ── UPF (N3 127.0.0.1, upf
     "proc_pdr_write: ... not exists" in dmesg. Harmless noise.
 - Final state: route configured through the UI (+ policy-compat), stack restarted, e2e full 26/26:
   **results/20261205-023622-full**. WebConsole running from framed-route c09f65b.
+
+### 2026-12-05 (day) Decision P6: align WebConsole with the root-pinned c40b94b
+- User decision: stay on the VM's pinned versions; no NF/free5gc upgrade. Rebase the WebConsole work onto
+  c40b94b (the WebConsole commit pinned by free5gc root 71e8508).
+- Branch `framed-route-c40b94b` = c40b94b + cherry-picks:
+  - 8eb8d52 feat (from 0e8d1c9): applied cleanly. Adapted framed-route.test.ts: c40b94b's subscriber form
+    uses `zodResolver(subscriptionDTOSchema)` (the custom `resolveSubscriberForm` only exists upstream later),
+    so the three resolver tests use that resolver. Squashed into the feat commit (fixup + autosquash).
+  - 38e492b fix ids (from 5e75b67): applied cleanly.
+  - 9165e7c static-IP fix (from c09f65b): **kept**. The bug exists on c40b94b: the same
+    `staticIpAddress?.length !== 0` line, and backend validation 1e1f5f2 is an ancestor of c40b94b. Proof: the
+    regression test fails against c40b94b's subscription.ts (1 failed) and passes with the fix. The only
+    conflict was test-file context (upstream tests that don't exist on c40b94b); resolved by appending the
+    regression test to c40b94b's file.
+- Baselines on c40b94b: tsc 4 errors (ListItems x2, SimpleListMenu, ChangePassword), vitest 14/14.
+  After: tsc 4 (same 4), vitest 39/39 (14 + 24 framed-route + 1 regression), `go test ./...` OK.
+- Toolchain note: the installed frontend/node_modules (zod 3.24.2, axios 1.18.0, vite 6.4.3) matches
+  c40b94b's lockfile, not the newer base's (zod ^4). No install was needed.
+- When checking out c40b94b, the tracked config/webuicfg.yaml became the c40b94b version (it lacks the
+  `nrfCertPem` line, which c40b94b's backend doesn't read). There were no local edits to lose. A copy of the
+  previous version is in the session scratchpad only. Not committed.
+- Results:
+  - UI suite 16/16: results/20261205-134915-ui-all
+  - **Key test:** removed the hex key so policyData held only "1-010203" (the broken state; policy-check
+    rc=1). Saved the lab subscriber via the UI (results/20261205-135102-ui-lab-set). policyData was
+    **replaced** with exactly `{'01010203': …}` (policy-check rc=0). Restarted the stack, then e2e full
+    **26/26 with no manual step**: results/20261205-135221-full
+  - negative.sh on the new branch (restores now use only the UI): OVERALL PASS,
+    results/20261205-140258-negative
+  - final: results/20261205-141341-full 26/26
+- framed-route-c40b94b is the official branch. The old `framed-route` stays local and is pushed for reference
+  only. policy-compat stays as an optional repair tool; start-stack keeps the read-only `policy-check`
+  preflight with a hint to re-save via the UI.
+
+### 2026-12-05 (day) Reproducibility
+- lab.env paths derive from the repo location and its owner's home (`stat -c %U`). $HOME and $SUDO_USER both
+  break under `sudo -u` from root scripts. **Problem hit:** the first version used `${SUDO_USER:-…}`. Inside
+  start-stack's `sudo -u cndi build-fru.sh verify`, SUDO_USER is `root`, so FRU_DIR became /root/free-ran-ue.
+  The whole negative run failed (results/20261205-135715-negative, invalid). Fixed; all scripts now use
+  $LAB_USER.
+- build-fru.sh builds free-ran-ue from `git archive 44abc3f` (local edits in ~/free-ran-ue can't leak in)
+  with -trimpath, and records commit + sha256 in bin/free-ran-ue.commit. start-stack verifies it. The previous
+  binary is in bin-backup/free-ran-ue.44abc3f-20261205-0121. The new binary passed every e2e since 13:54.
+- gen-config.sh now reads the gnb/ue templates with `git show 44abc3f:config/…` and also sets the gNB console
+  `api.ip`. Output is byte-identical to the previous generated configs.
+- config-snapshot/: amfcfg (unchanged), smfcfg/upfcfg, free5gc-config.patch (vs 71e8508) and a README with
+  every changed value. No keys or certs (scanned). webuicfg isn't copied (unchanged on the branch; never commit
+  webuicfg*). cert/nrf.pem only differs because the NRF rewrites it at start.
+- SMF and UPF forks are at team/feature/framed-route-v1 (80c4fb6, 355eff6), detached HEAD. gtp5g source
+  ~/gtp5g at 4d3c39b (v0.10.2-4, branch kernel7-compatible = origin/master).

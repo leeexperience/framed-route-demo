@@ -40,8 +40,8 @@ verdict() {  # verdict <name> <rc-of-checks>
   if [ "$2" -eq 0 ]; then say "PASS  $1"; else say "FAIL  $1"; OVERALL=1; fi
 }
 
-restore_ui_route() {  # set the route through the UI, then re-add the policy key UDR/PCF need
-  "$D/ui_acceptance.py" lab-set >"$1" 2>&1 && "$D/subscriber.sh" policy-compat >>"$1" 2>&1
+restore_ui_route() {  # set the route through the UI (nothing else: the UI writes valid policy data)
+  "$D/ui_acceptance.py" lab-set >"$1" 2>&1
 }
 
 confirm_working() {  # confirm_working <tag>
@@ -56,7 +56,7 @@ neg_no_route() {
   local t=$N/no-route rc=0 dir; mkdir -p "$t"
   say "== N1 no-route: remove the framed route (via the UI) and re-establish the session"
   "$D/subscriber.sh" backup-all "$t/db-before" >/dev/null 2>&1
-  "$D/ui_acceptance.py" lab-clear >"$t/ui-clear.log" 2>&1 && "$D/subscriber.sh" policy-compat >>"$t/ui-clear.log" 2>&1 || rc=1
+  "$D/ui_acceptance.py" lab-clear >"$t/ui-clear.log" 2>&1 || rc=1
   "$D/subscriber.sh" show >"$t/subscriber.txt" 2>&1
   stack_restart "$t/stack.log" || { say "    stack did not come up"; rc=1; }
   dir=$(run_e2e "$t/e2e.log"); say "    e2e: $(grep TOTAL "$t/e2e.log")"
