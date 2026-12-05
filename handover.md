@@ -4,6 +4,44 @@ For the teammate building the visualization and recording the demo. This file is
 versions, fresh-VM setup and the full test history are in [README.md](README.md), [REPORT.md](REPORT.md)
 and [NOTES.md](NOTES.md).
 
+## 0. Switching between homework (stock) and demo (framed)
+
+The VM has two environments. They differ only in `NFs/smf`, `NFs/upf` and `webconsole` (the binary and
+frontend `public/`):
+
+| Mode | SMF | UPF | WebConsole | Used for |
+|---|---|---|---|---|
+| `stock` | `9b8ac73` | `616a4ff` | `c40b94b` | regular free5gc work: exactly what the free5gc root commit `71e8508` pins |
+| `framed` | `80c4fb6` | `355eff6` | `9165e7c` | this demo (lab scripts, e2e, UI with Framed Routes) |
+
+```bash
+./env-mode.sh status                 # mode, checked-out commits, installed binaries vs the mode's checksums
+./env-mode.sh stock                  # switch to homework mode
+./env-mode.sh framed                 # switch to demo mode
+./env-mode.sh check                  # optional: start core (run.sh) + WebConsole, sanity-check, stop again
+./env-mode.sh rebuild stock|framed   # rebuild a prebuilt set (new machine, new commits or toolchain)
+```
+
+- **A switch stops everything first:** the lab stack, the WebConsole, and every process running from
+  `~/free5gc`, **including a `run.sh` you started yourself**. Then it runs `teardown.sh`. Then it checks out
+  the commits (stock: `git submodule update --checkout -- NFs/smf NFs/upf webconsole`; framed: the commits
+  above, WebConsole on branch `framed-route-c40b94b`). It installs the prebuilt set from
+  `bin-sets/<mode>/` and verifies it by sha256. It takes about 30 s, is idempotent, and ends with a line like
+  `mode: stock (smf 9b8ac73, upf 616a4ff, webconsole c40b94b)`.
+- It aborts if any of the three repos has uncommitted changes, except the WebConsole's local
+  `config/webuicfg*.yaml`. Those are kept, and a copy goes to `backups/webuicfg-<ts>/`.
+- Never touched: `~/free5gc/config/`, the other NFs, gtp5g, MongoDB, `~/free-ran-ue`.
+- **In stock mode** run free5gc the usual way (`cd ~/free5gc && ./run.sh`). The lab scripts need framed mode:
+  `start-stack.sh` refuses to start otherwise.
+- **The lab subscriber `imsi-208930000000001` stays in MongoDB.** The stock SMF ignores
+  `ipv4FrameRouteList`. But **saving that subscriber in the stock WebConsole drops the field** (the stock UI
+  doesn't know it). Back in framed mode, run `./ui_acceptance.py lab-set` (e2e check E6 flags a missing route).
+- If you rebuild smf/upf/webconsole yourself in stock mode (`make …`), `status` reports MISMATCH, because
+  the build time is embedded. `./env-mode.sh stock` reinstalls the set; `./env-mode.sh rebuild stock`
+  records your build instead.
+- `bin-sets/` is gitignored. On a new machine, run `./env-mode.sh rebuild framed` and
+  `./env-mode.sh rebuild stock` once, after the fresh setup ([README](README.md#fresh-machine-setup)).
+
 ## 1. What the system does
 
 A CPE (a 5G UE) has a LAN behind it, 192.168.10.0/24, with two devices. The subscriber's DNN
@@ -42,6 +80,7 @@ Run from `~/framed-routing-demo`. Lines starting with `sudo` need root (see the 
 
 | # | Command | Expected (last line) |
 |---|---|---|
+| 0 | `./env-mode.sh framed` | `mode: framed (smf 80c4fb6, upf 355eff6, webconsole 9165e7c)` |
 | 1 | `sudo ./setup-lab.sh base` | `base lab ready` |
 | 2 | `./webconsole.sh start` | `WebConsole up at http://127.0.0.1:5000 (pid …)` (or `already running`) |
 | 3 | `sudo ./start-stack.sh > /tmp/start.log 2>&1; tail -1 /tmp/start.log` | `stack up. UE IP 10.60.0.1. logs: …/run/<ts>` (about 6 s) |
@@ -56,6 +95,7 @@ sudo ./stop-stack.sh      # UE, gNB, all NFs (the route goes with upfgtp; the ma
 ./webconsole.sh stop
 sudo ./teardown.sh        # route, mark, namespaces, veths: only what the lab added (tagged "framed-routing-demo")
 ```
+To go back to regular free5gc work afterwards: `./env-mode.sh stock`.
 
 If start-stack refuses to start, it says why: config mismatch with lab.env, wrong free-ran-ue binary, SM
 policy data not readable, or core already running (run `sudo ./stop-stack.sh` first). See §8.
@@ -168,5 +208,7 @@ Sample (from `results/20261205-141116-full/state.txt`):
 | LAN ↔ DN ping fails, the UE ping works, FORWARD counters grow in `policy DROP` | Docker sets FORWARD policy DROP | `sudo ./setup-lab.sh base` adds the tagged ACCEPT rules (e2e E3 checks them) |
 | LAN → DN requests arrive but replies never come back | DL mark rule missing | `sudo ./setup-lab.sh upf` (e2e E4 checks it) |
 | PCF `Can't find UE SM Policy Data in UDR`, SMF 400, AMF `CreateSmContextRequest Error: 403` after saving in the UI | the subscriber was saved by a **newer** WebConsole that writes SM-policy keys as `1-010203`; UDR/PCF read `01010203` | build and run the official branch `framed-route-c40b94b` (`./webconsole.sh build`, which warns on another branch) and save again. One-off repair: `./subscriber.sh policy-compat` |
+| `start-stack.sh`: "the lab needs framed mode with matching binaries" | the VM is in stock mode, or someone rebuilt smf/upf/webconsole | `./env-mode.sh framed` (`./env-mode.sh status` shows what differs) |
+| e2e E6/P1 fail right after a switch back to framed | the lab subscriber was saved in the stock WebConsole, which drops the framed route | `./ui_acceptance.py lab-set`, then restart the stack |
 | `start-stack.sh` seems to hang when piped | background processes hold the pipe | redirect to a file (§3) |
 | Session fails right after `negative.sh two-prefixes` was interrupted | two prefixes left in the DB | `./ui_acceptance.py lab-set` (removes extra rows in the UI), then restart |

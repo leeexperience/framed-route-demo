@@ -208,3 +208,44 @@ host: gNB (UE side on 10.200.1.1, N2/N3 127.0.0.2) ── UPF (N3 127.0.0.1, upf
   webuicfg*). cert/nrf.pem only differs because the NRF rewrites it at start.
 - SMF and UPF forks are at team/feature/framed-route-v1 (80c4fb6, 355eff6), detached HEAD. gtp5g source
   ~/gtp5g at 4d3c39b (v0.10.2-4, branch kernel7-compatible = origin/master).
+
+### 2026-12-05 (afternoon) env-mode.sh: stock vs framed on one VM
+- Request: switch the VM between "stock" (NFs/smf, NFs/upf, webconsole as pinned by root 71e8508: smf 9b8ac73,
+  upf 616a4ff, webconsole c40b94b) and "framed" (80c4fb6, 355eff6, 9165e7c), and leave it in stock.
+- env-mode.sh (normal user) has status | stock | framed | rebuild <mode> | check. Root steps go only through the
+  sudo-approved scripts. I extended two of them:
+  - `stop-stack.sh --all` also stops everything running from ~/free5gc however it was started: run.sh
+    (matched by cwd), any process whose exe is under ~/free5gc/bin (UPF last), the WebConsole binary and
+    run.sh's tcpdump. It fails if anything is left.
+  - `start-stack.sh core` starts only free5gc's run.sh (no lab).
+  - `start-stack.sh` (lab) now refuses unless `env-mode.sh status` reports framed with matching binaries.
+    Tested in stock mode (refused) and framed mode (26/26).
+- Stock checkout uses `git submodule update --checkout -- NFs/smf NFs/upf webconsole`, as you asked (only these
+  paths; `--checkout` makes the default update mode explicit). Framed checks out the commits detached, and the
+  WebConsole branch `framed-route-c40b94b` when it points at 9165e7c. config/webuicfg*.yaml are copied to
+  backups/webuicfg-<ts>/ and restored after checkout. Any other uncommitted change aborts.
+- Prebuilt sets: bin-sets/{stock,framed}/ (smf, upf, webconsole, public/, manifest with commits + sha256,
+  gitignored). Built with `make -B smf upf` and `webconsole.sh build` (20–40 s per set including the stop; Go build cache warm).
+  - The WebConsole backend binary is byte-identical in both sets (the framed changes are frontend only).
+    vite and go build are deterministic here; the smf/upf binaries differ because make embeds the build time.
+- Problems found in my own probes:
+  - The first stock check expected "[ERRO]"/"[SMF]" log tags, but the NF log is logfmt (`level="error"`,
+    `NF="SMF"`). The error check passed vacuously and the commit check failed. Fixed and rerun. The log has 0
+    errors; there are 3 warnings, all the CHF retrying the WebConsole FTP (127.0.0.1:2121) before the
+    WebConsole is up, which is benign.
+  - `status` must prefer the current mode when an artifact matches both sets.
+- Results:
+  - stock check 27/27: results/20261205-144517-envcheck-stock. Run via run.sh; all 10 NFs + UPF up; NRF has
+    AMF AUSF CHF NEF NSSF PCF SMF UDM UDR; PFCP association accepted; the running SMF/UPF report commits
+    9b8ac737/616a4ff6; the WebConsole bundle and pages have no "Framed Routes"; clean stop.
+  - framed: e2e full 26/26 results/20261205-144649-full, and again through the guarded start-stack
+    results/20261205-145016-full. framed check 27/27 results/20261205-144724-envcheck-framed.
+  - `env-mode.sh stock` twice in a row: both end with the same mode line (idempotent).
+- Facts for homework:
+  - The stock SMF source has no FrameRoute code, so it ignores ipv4FrameRouteList.
+  - The stock UI's DTOs don't map the field, so saving the lab subscriber in the stock UI drops it. Re-add with
+    `ui_acceptance.py lab-set` in framed mode.
+  - run.sh itself drops NfProfile and the *.subsToNotify collections at every start (free5gc behavior, both
+    modes).
+- Final state: stock mode, nothing running, no namespaces/routes/rules; status reports all checksums match.
+  The installed framed artifacts from before this work are in bin-backup/installed-framed-20261205-1415/.

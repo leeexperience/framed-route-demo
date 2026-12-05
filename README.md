@@ -55,6 +55,44 @@ Why the WebConsole is based on `c40b94b` (the root's pin) and not on upstream ma
 WebConsole writes SM-policy S-NSSAI keys as `1-010203`. The pinned UDR/PCF only read `01010203`, so PDU
 sessions fail after any UI save. See REPORT.md P6.
 
+## Switching between homework (stock) and demo (framed)
+
+The VM has two environments. They differ only in `NFs/smf`, `NFs/upf` and `webconsole` (the binary and
+frontend `public/`):
+
+| Mode | SMF | UPF | WebConsole | Used for |
+|---|---|---|---|---|
+| `stock` | `9b8ac73` | `616a4ff` | `c40b94b` | regular free5gc work: exactly what the free5gc root commit `71e8508` pins |
+| `framed` | `80c4fb6` | `355eff6` | `9165e7c` | this demo (lab scripts, e2e, UI with Framed Routes) |
+
+```bash
+./env-mode.sh status                 # mode, checked-out commits, installed binaries vs the mode's checksums
+./env-mode.sh stock                  # switch to homework mode
+./env-mode.sh framed                 # switch to demo mode
+./env-mode.sh check                  # optional: start core (run.sh) + WebConsole, sanity-check, stop again
+./env-mode.sh rebuild stock|framed   # rebuild a prebuilt set (new machine, new commits or toolchain)
+```
+
+- **A switch stops everything first:** the lab stack, the WebConsole, and every process running from
+  `~/free5gc`, **including a `run.sh` you started yourself**. Then it runs `teardown.sh`. Then it checks out
+  the commits (stock: `git submodule update --checkout -- NFs/smf NFs/upf webconsole`; framed: the commits
+  above, WebConsole on branch `framed-route-c40b94b`). It installs the prebuilt set from
+  `bin-sets/<mode>/` and verifies it by sha256. It takes about 30 s, is idempotent, and ends with a line like
+  `mode: stock (smf 9b8ac73, upf 616a4ff, webconsole c40b94b)`.
+- It aborts if any of the three repos has uncommitted changes, except the WebConsole's local
+  `config/webuicfg*.yaml`. Those are kept, and a copy goes to `backups/webuicfg-<ts>/`.
+- Never touched: `~/free5gc/config/`, the other NFs, gtp5g, MongoDB, `~/free-ran-ue`.
+- **In stock mode** run free5gc the usual way (`cd ~/free5gc && ./run.sh`). The lab scripts need framed mode:
+  `start-stack.sh` refuses to start otherwise.
+- **The lab subscriber `imsi-208930000000001` stays in MongoDB.** The stock SMF ignores
+  `ipv4FrameRouteList`. But **saving that subscriber in the stock WebConsole drops the field** (the stock UI
+  doesn't know it). Back in framed mode, run `./ui_acceptance.py lab-set` (e2e check E6 flags a missing route).
+- If you rebuild smf/upf/webconsole yourself in stock mode (`make …`), `status` reports MISMATCH, because
+  the build time is embedded. `./env-mode.sh stock` reinstalls the set; `./env-mode.sh rebuild stock`
+  records your build instead.
+- `bin-sets/` is gitignored. On a new machine, run `./env-mode.sh rebuild framed` and
+  `./env-mode.sh rebuild stock` once, after the fresh setup below.
+
 ## Fresh machine setup
 
 Assumes Ubuntu 24.04 with Go, Node 20 + corepack, MongoDB, tcpdump, nc and rsync installed, as in the
@@ -62,8 +100,8 @@ Assumes Ubuntu 24.04 with Go, Node 20 + corepack, MongoDB, tcpdump, nc and rsync
 
 ```bash
 # 1. free5gc at the tested root commit, with the pinned NFs
-#    (submodule update is only for this first clone; never run it again after step 2,
-#     it would reset the switched submodules)
+#    (after this, don't run a plain `git submodule update` again: switch modes with
+#     ./env-mode.sh, which runs it only for NFs/smf, NFs/upf and webconsole)
 git clone https://github.com/free5gc/free5gc.git ~/free5gc && cd ~/free5gc
 git checkout 71e8508987148c52cade6cc924d947c3d4aa457d
 git submodule update --init --recursive
@@ -96,7 +134,10 @@ git -C ~/free5gc apply config-snapshot/free5gc-config.patch
 (cd ~/free5gc/webconsole/frontend && corepack enable && yarn install)
 ./webconsole.sh build && ./webconsole.sh start      # http://127.0.0.1:5000, admin / free5gc
 
-# 7. check lab.env (the "PER MACHINE" lines), then optionally sudoers (edit the paths/user in it first)
+# 7. prebuilt sets for both modes (see "Switching between homework (stock) and demo (framed)")
+./env-mode.sh rebuild stock && ./env-mode.sh rebuild framed
+
+# 8. check lab.env (the "PER MACHINE" lines), then optionally sudoers (edit the paths/user in it first)
 sudo visudo -cf sudoers.framed-demo && sudo install -m 0440 sudoers.framed-demo /etc/sudoers.d/framed-demo
 ```
 
@@ -109,6 +150,7 @@ run `./ui_acceptance.py lab-set` on an existing subscriber. Finally run the comm
 free-ran-ue binary isn't the 44abc3f build, or when the subscriber's SM policy data can't be read by UDR/PCF.
 
 ## Run
+Framed mode only (`./env-mode.sh framed` first).
 ```bash
 sudo ./setup-lab.sh base              # namespaces, veths, FORWARD rules
 sudo ./start-stack.sh                 # core + gNB + UE, then route + DL mark

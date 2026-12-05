@@ -11,7 +11,8 @@ running() { [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; }
 case "${1:-status}" in
   build)
     b=$(git -C "$WEBCONSOLE_DIR" rev-parse --abbrev-ref HEAD)
-    [ "$b" = "$WEBCONSOLE_BRANCH" ] || log "WARNING: building branch $b, expected $WEBCONSOLE_BRANCH (see README Versions)"
+    [ "$b" = "$WEBCONSOLE_BRANCH" ] || [ -n "${ENV_MODE_BUILD:-}" ] ||
+      log "WARNING: building $b, not the demo branch $WEBCONSOLE_BRANCH (fine for stock mode: see ./env-mode.sh status)"
     (cd "$WEBCONSOLE_DIR/frontend" && npx vite build) >&2
     rm -rf "$WEBCONSOLE_DIR/public" && cp -R "$WEBCONSOLE_DIR/frontend/build" "$WEBCONSOLE_DIR/public"
     (cd "$WEBCONSOLE_DIR" && CGO_ENABLED=0 go build -o bin/webconsole ./server.go)

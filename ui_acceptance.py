@@ -378,6 +378,21 @@ def scenario_lab(d, action):
     res("L1", ok and (got or []) == want, f"lab subscriber {supi}: {action} via UI -> db routes={got}")
 
 
+def scenario_probe(d, expect_framed):
+    """Read-only: does this WebConsole build show the framed-route UI? (env-mode.sh check)"""
+    supi = E["SUPI"]
+    pages = [("detail", f"/subscriber/{supi}/{PLMN}"), ("edit", f"/subscriber/create/{supi}/{PLMN}"),
+             ("create", "/subscriber/create")]
+    for tag, path in pages:
+        d.get(URL + path)
+        d.wait("//*[normalize-space()='internet' or contains(normalize-space(),'Data Network')]", timeout=20, visible=False)
+        time.sleep(1.5)
+        shown = bool(d.find_all("//*[contains(normalize-space(text()),'Framed Route')]"))
+        shot(d, f"V-{tag}")
+        res(f"V.{tag}", shown == expect_framed,
+            f"{tag} page {'shows' if shown else 'has no'} 'Framed Routes' (expected {'yes' if expect_framed else 'no'})")
+
+
 def main():
     gd = Driver(E["GECKODRIVER"], int(E["GECKODRIVER_PORT"]), os.path.join(R, "geckodriver.log"))
     try:
@@ -388,6 +403,8 @@ def main():
             scenario_profile(gd)
         if MODE in ("lab-set", "lab-clear"):
             scenario_lab(gd, MODE.split("-")[1])
+        if MODE in ("probe-stock", "probe-framed"):
+            scenario_probe(gd, MODE == "probe-framed")
     except Exception as e:  # record and fail, keep evidence
         try:
             shot(gd, "ERROR")
