@@ -175,7 +175,7 @@ iptables -t mangle -I PREROUTING 1 -d 192.168.10.0/24 -j MARK --set-mark 0x80000
 
 #### 解決的問題與設計決策
 
-原版 WebConsole 不僅沒有 framed route 欄位，且在儲存表單時會從 DTO 重新組裝整份 `DnnConfiguration`，導致就算用 `mongosh` 手動寫入 `ipv4FrameRouteList`，只要透過 UI 打開並儲存（哪怕只改別的欄位），該設定就會被清空。修正後可完整保留（見 [`roundtrip.test.ts`](docs/evidence/20261207-163655-webconsole-checks/roundtrip.test.ts) 實測）。
+原版 WebConsole 不僅沒有 framed route 欄位，且在儲存表單時會從 DTO 重新組裝整份 `DnnConfiguration`，導致就算用 `mongosh` 手動寫入 `ipv4FrameRouteList`，只要透過 UI 打開並儲存（哪怕只改別的欄位），該設定就會被清空。修正後可完整保留（測試：[`roundtrip.test.ts`](docs/evidence/20261207-163655-webconsole-checks/roundtrip.test.ts)，結果：[`roundtrip-9165e7c.txt`](docs/evidence/20261207-163655-webconsole-checks/roundtrip-9165e7c.txt)）。
 
 主要設計考量如下：
 - **List UI 與前端上限 1**：資料結構依 TS 29.503 維持為 list，配合 SMF V1 目前在前端限制最多輸入 1 筆（日後 SMF 支援多筆時只要放寬上限即可）。若資料庫原本有超過 1 筆（如 N3 測試），載入時會完整顯示並跳出提示，讓使用者決定要刪哪筆，不主動截斷資料。
@@ -322,7 +322,7 @@ Run [`20261207-162226-negative`](docs/evidence/20261207-162226-negative/summary.
 
 | 測項 | 破壞方式 | 預期失敗現象 | 恢復後 |
 |---|---|---|---|
-| **N1 no-route** | 從 UI 刪除 framed route 並重建 session | E2E 降至 11/26（只剩 UE 自己通）；PFCP 無 Framed-Route，N3 無 DL（[interfaces](docs/evidence/20261207-162409-full/interfaces.txt)） | 加回 route → 26/26 |
+| **N1 no-route** | 從 UI 刪除 framed route 並重建 session | E2E 降至 11/26（只剩 UE 自己通）；PFCP 無 Framed-Route，N3 上沒有 LAN 裝置的流量（UE 自身流量仍正常，T1 通過）（[interfaces](docs/evidence/20261207-162409-full/interfaces.txt)） | 加回 route → 26/26 |
 | **N2 no-mark** | 執行 `setup-lab.sh unmark` 僅移除 DL mark | E2E 降至 14/26；LAN UL 可達 DN 且來源正確，但 DL 全斷（[interfaces](docs/evidence/20261207-162712-full/interfaces.txt)） | `setup-lab.sh upf` → 26/26 |
 | **N3 two-prefixes** | 用 `mongosh` 寫入兩個網段（`.10.0/24` 與 `.20.0/24`） | SMF 報 `framed route V1 requires exactly one IPv4 prefix` 並拒絕建 session（[SMF log](docs/evidence/20261207-162226-negative/smf-framed-route.log)、[UE log](docs/evidence/20261207-162226-negative/ue-errors.log)） | UI 刪除多餘一列並儲存 → 26/26 |
 
@@ -383,15 +383,15 @@ Run [`20261207-163332-ui-all`](docs/evidence/20261207-163332-ui-all/summary.txt)
 
 ## 10. 重現方式
 
-**環境需求：** Ubuntu 22.04 / 24.04、Go、Node 20（corepack）、MongoDB、[free5GC 基礎套件](https://free5gc.org/guide/)、gtp5g **≥ 0.10.0**（實測 0.10.2）、`tcpdump`、`tshark`、`nc`、`rsync`、`jq`，以及 [free-ran-ue](https://github.com/free-ran-ue/free-ran-ue)（預設放於 `~/free-ran-ue`）；若需跑 UI 測試另需 Firefox 與 geckodriver。
+**環境需求：** Ubuntu 24.04（實測）、Go、Node 20（corepack）、MongoDB、[free5GC 基礎套件](https://free5gc.org/guide/)、gtp5g **≥ 0.10.0**（實測 0.10.2）、`tcpdump`、`tshark`、`nc`、`rsync`、`jq`，以及 [free-ran-ue](https://github.com/free-ran-ue/free-ran-ue)（預設放於 `~/free-ran-ue`）；若需跑 UI 測試另需 Firefox 與 geckodriver。
 
 ```bash
 git clone --recursive https://github.com/leeexperience/free5gc-framed-routing.git
 cd free5gc-framed-routing
 make                                            # 建置所有核心網 NF
 
-# 若尚未安裝 gtp5g >= 0.10.0（檢查：modinfo gtp5g | grep ^version）
-git clone https://github.com/free5gc/gtp5g.git ~/gtp5g && (cd ~/gtp5g && make && sudo make install) && sudo modprobe gtp5g
+# 若尚未安裝 gtp5g >= 0.10.0（檢查：modinfo gtp5g | grep ^version；4d3c39b / v0.10.2+4 為實測版本，亦為 kernel 7.0 所需）
+git clone https://github.com/free5gc/gtp5g.git ~/gtp5g && (cd ~/gtp5g && git checkout 4d3c39b && make && sudo make install) && sudo modprobe gtp5g
 
 cd framed-routing
 git clone https://github.com/free-ran-ue/free-ran-ue.git ~/free-ran-ue   # 若尚未下載
