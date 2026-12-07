@@ -18,7 +18,8 @@
 	url = https://github.com/free5gc/pcf.git
 [submodule "smf"]
 	path = NFs/smf
-	url = https://github.com/free5gc/smf.git
+	url = https://github.com/joshhandsome/smf.git
+	branch = feature/framed-route-v1
 [submodule "udm"]
 	path = NFs/udm
 	url = https://github.com/free5gc/udm.git
@@ -27,10 +28,12 @@
 	url = https://github.com/free5gc/udr.git
 [submodule "upf"]
 	path = NFs/upf
-	url = https://github.com/free5gc/go-upf.git
+	url = https://github.com/joshhandsome/go-upf.git
+	branch = feature/framed-route-v1
 [submodule "webconsole"]
 	path = webconsole
-	url = https://github.com/free5gc/webconsole.git
+	url = https://github.com/leeexperience/webconsole.git
+	branch = framed-route-c40b94b
 [submodule "chf"]
 	path = NFs/chf
 	url = https://github.com/free5gc/chf.git
