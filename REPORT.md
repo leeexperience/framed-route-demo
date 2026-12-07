@@ -1,6 +1,7 @@
-# Framed routing: final report (2026-12-05, updated after the P6 rebase)
+# Framed routing: final report (2026-12-05, last updated 2026-12-07 for the handover)
 
-Autonomous runs covering Phases 1–5, then the P6 decision (rebase onto c40b94b) and the reproducibility work.
+Autonomous runs covering Phases 1–5, then the P6 decision (rebase onto c40b94b), the reproducibility work,
+the stock/framed mode switch (2026-12-05) and the human-readable demo (2026-12-07).
 Paths are relative to `~/framed-routing-demo/` unless absolute. Detailed chronology: `NOTES.md`. For the next
 teammate: `handover.md`.
 
@@ -20,6 +21,8 @@ Final results, all on the official WebConsole branch **`framed-route-c40b94b` @ 
 | Negative tests (each restored through the UI or setup-lab only, then 26/26 again) | 3/3 PASS, `results/20261205-140258-negative` |
 | Frontend unit tests | 39/39 (14 on c40b94b + 25 new); tsc 4 errors = c40b94b baseline 4 |
 | Backend `go test ./...` | OK |
+| **Human-readable demo** `sudo ./demo.sh` (2026-12-07, run by you) | **6/6 claims** (`results/20261207-142254-demo`, `-142312-demo` with `--pause`); **7/7 with `--why`** (`results/20261207-142421-demo`, copy in `docs/demo-transcript-example.txt`) |
+| Mode switch `env-mode.sh` (stock ↔ framed) | stock check 27/27 (`results/20261205-144517-envcheck-stock`), framed check 27/27 (`…-144724-envcheck-framed`), framed e2e 26/26 after switching (`results/20261205-144649-full`, `…-145016-full`) |
 
 Earlier results on the old `framed-route` branch (with the policy-compat workaround) are kept for reference:
 e2e `results/20261205-023622-full`, UI `results/20261205-020028-ui-all`, negative
@@ -30,10 +33,11 @@ e2e `results/20261205-023622-full`, UI `results/20261205-020028-ui-all`, negativ
   connectivity. The DL mark rule on the UPF host is still a manual step; negative test N2 shows why.
 - P6 (SM-policy key skew) is **resolved** by the rebase. Nothing has to be done after a UI save.
 
-**End state now:** the stack (core, gNB, UE in fr-cpe) and the WebConsole built from `framed-route-c40b94b`
-(pid in `run/webconsole.pid`) are running. The lab subscriber has
-`ipv4FrameRouteList: [{ipv4Mask: "192.168.10.0/24"}]`, set through the UI. Its policy data holds only the
-`01010203` key that the UI wrote.
+**State at handover (2026-12-07):** the VM is in **framed** mode (`./env-mode.sh status`: all checksums
+match). The lab stack and WebConsole were up for your demo.sh runs today. The lab subscriber has
+`ipv4FrameRouteList: [{ipv4Mask: "192.168.10.0/24"}]`, set through the UI, and its policy data holds only the
+`01010203` key. **Passwordless sudo has been removed** (`/etc/sudoers.d/framed-demo` is gone), so every
+`sudo` asks for a password. For homework, run `./env-mode.sh stock` (README, "Switching").
 
 ## 2. WebConsole changes (`~/free5gc/webconsole`, pushed to `me` = leeexperience/webconsole)
 
@@ -152,7 +156,8 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
   README Versions table records them instead.
 - Optionally open a separate upstream PR for the static-IP fix (`9165e7c`; upstream main needs the
   `c09f65b` version).
-- After the project: `sudo rm /etc/sudoers.d/framed-demo`.
+- ~~After the project: `sudo rm /etc/sudoers.d/framed-demo`~~ done 2026-12-07.
+- Pass on [handover.md](handover.md) to the visualization teammate. Start them at its "Start here" section.
 - Optional: `make` in `~/free-ran-ue` to replace the stale `build/free-ran-ue` (the lab uses `bin/free-ran-ue`
   from `./build-fru.sh`).
 - To stop everything:
@@ -166,6 +171,16 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
 
 ## 7. Handover (visualization and demo video)
 
-**Superseded by the standalone [handover.md](handover.md)**, which covers versions, fresh-VM setup,
-bring-up/down with expected output, changing the route in the UI, a demo storyline, data sources with sample
-output, limitations and troubleshooting.
+**See the standalone [handover.md](handover.md)**, written for the teammate who builds the visualization and
+records the video:
+- "Start here": the state, their job, the first hour, and root access now that the sudoers rule is gone.
+- §0 switching stock/framed; §1 the system and topology; §3 bring-up/down with expected output.
+- §4 changing the route in the UI.
+- §5 **visual demo kit:** demo.sh as the video backbone, cropped UI screenshots in `docs/screenshots/`, the PFCP
+  capture for Wireshark, recording tips (**don't show K/OPc**, don't publish `results/`), ideas for the GUI.
+- §6 data sources, including **JSON one-liners** for live per-hop counters. `upfgtp` counts only uplink;
+  downlink comes from the mark/PDR counters.
+- §7 limitations; §8 troubleshooting.
+
+What's **not** done and is theirs: the GUI itself and the video. The free-ran-ue console was not evaluated as
+a data source.

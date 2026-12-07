@@ -249,3 +249,33 @@ host: gNB (UE side on 10.200.1.1, N2/N3 127.0.0.2) ── UPF (N3 127.0.0.1, upf
     modes).
 - Final state: stock mode, nothing running, no namespaces/routes/rules; status reports all checksums match.
   The installed framed artifacts from before this work are in bin-backup/installed-framed-20261205-1415/.
+
+### 2026-12-07 demo.sh and handover for the visualization teammate
+- Added demo.sh: a human-readable proof for people (e2e.sh stays the detailed test). Six steps, each prints its
+  evidence and a ✔/✘ claim: stored route (MongoDB), PFCP Framed-Route IE (run.sh capture, flushed with
+  SIGUSR2), host route + DL mark, uplink with the DN capture showing the device's own address, DN-initiated
+  downlink with the mark-counter delta, a distinct TCP reply per device. Then one RESULT line.
+  - `--pause` waits for Enter between steps; `--why` removes the mark, shows DL failing, restores it.
+  - Saves transcript.txt and the captures in results/<ts>-demo/. Read-only without `--why`.
+- Written while sudo needed a password (the user had removed /etc/sudoers.d/framed-demo). I checked the syntax
+  and the non-root logic (MongoDB query, PFCP grep on today's capture, ping/tcpdump parsing) on real data.
+  **The user ran it:** 6/6 (results/20261207-142254-demo), 6/6 with --pause (…-142312-demo), 7/7 with --why
+  (…-142421-demo).
+- Fixed after those runs (cosmetic, both visible in the transcripts):
+  - the topology header drew two "─┐" with a misaligned connector;
+  - the --pause prompt went into the transcript (now sent to /dev/tty).
+  - Also removed leftover *.pid files from the results dir. The header fix was rendered and checked; the
+    whole script was not rerun as root after these edits.
+- Handover for the visualization/video teammate (handover.md):
+  - new "Start here" and §5 "Visual demo kit": demo.sh as the backbone, screenshots, the PFCP pcap in
+    Wireshark, recording tips, GUI ideas;
+  - JSON one-liners for live counters in §6; sudo status in §7.
+- docs/ (tracked, curated):
+  - 9 element screenshots of the Framed Routes section (viewed before copying). The full-page screenshots in
+    results/ show the subscriber's K/OPc, so they were not copied, and handover warns not to show them in a
+    video.
+  - docs/demo-transcript-example.txt (the 7/7 run).
+- Finding for the GUI: `upfgtp` counts only RX (uplink); its TX stays 0 (gtp5g doesn't account DL there).
+  Use the mangle MARK counter or the gtp5g PDR DL count for downlink.
+- Tools on the VM: Wireshark (GUI) and jq yes; tshark, tmux, OBS and asciinema not installed.
+- REPORT.md: summary rows for demo.sh and env-mode, state at handover, manual steps, handover pointer.

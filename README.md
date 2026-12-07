@@ -11,6 +11,7 @@ fr-lan2 192.168.10.12 ─┴─ [fr-cpe: UE ueTun0, router, no NAT] ── gNB (
 
 For the person running the demo or building the visualization: **[handover.md](handover.md)**.
 Final results and problem list: [REPORT.md](REPORT.md). Running log: [NOTES.md](NOTES.md).
+Curated demo material (UI screenshots, an example demo.sh transcript): [docs/](docs/).
 
 ## Versions
 

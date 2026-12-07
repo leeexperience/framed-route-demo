@@ -1,8 +1,32 @@
 # Handover: framed routing demo (visualization and demo video)
 
-For the teammate building the visualization and recording the demo. This file is standalone. Detailed
-versions, fresh-VM setup and the full test history are in [README.md](README.md), [REPORT.md](REPORT.md)
-and [NOTES.md](NOTES.md).
+For the teammate building the visualization and recording the demo (GUI and video). This file is standalone.
+Detailed versions, fresh-VM setup and the full test history are in [README.md](README.md),
+[REPORT.md](REPORT.md) and [NOTES.md](NOTES.md).
+
+## Start here
+
+**State at handover (2026-12-07):** the feature works end to end and is proven three ways:
+- `sudo ./demo.sh`: human-readable, 6/6 claims (7/7 with `--why`). A real run is in
+  [docs/demo-transcript-example.txt](docs/demo-transcript-example.txt).
+- `sudo ./e2e.sh full`: 26/26 checks.
+- `./negative.sh`: 3/3 break-and-restore cases.
+
+**Your job** is to make that visible: a GUI/visualization of the traffic, and a demo video. Nothing in the
+5G code needs to change for that. Every number you need is already readable (§6).
+
+**First hour:**
+1. `./env-mode.sh status` → if it says stock, run `./env-mode.sh framed` (§0).
+2. Bring the lab up (§3), then run `sudo ./demo.sh` and read its output. That is the whole story in one screen.
+3. Open http://127.0.0.1:5000 (admin / free5gc), go to Subscribers → `imsi-208930000000001`, and find
+   "Framed Routes (IPv4)" (§4).
+4. Open the latest `results/<ts>-demo/pfcp.pcap` in Wireshark (§5) and find the Framed-Route IE.
+5. Read §5 (the visual demo kit) and §6 (data sources) before designing anything.
+
+**Root:** almost everything needs `sudo` (namespaces, iptables, captures). The passwordless rule was
+**removed** on 2026-12-07, so every `sudo` asks for a password. That's fine for interactive work. For long
+unattended recordings, either run `sudo -v` first (15 min), or temporarily reinstall the rule (§7) and remove
+it again afterwards.
 
 ## 0. Switching between homework (stock) and demo (framed)
 
@@ -76,7 +100,7 @@ to edit.
 
 ## 3. Bring-up and bring-down
 
-Run from `~/framed-routing-demo`. Lines starting with `sudo` need root (see the sudoers note in §7).
+Run from `~/framed-routing-demo`. Lines starting with `sudo` need root and ask for your password (§7).
 
 | # | Command | Expected (last line) |
 |---|---|---|
@@ -84,7 +108,8 @@ Run from `~/framed-routing-demo`. Lines starting with `sudo` need root (see the 
 | 1 | `sudo ./setup-lab.sh base` | `base lab ready` |
 | 2 | `./webconsole.sh start` | `WebConsole up at http://127.0.0.1:5000 (pid …)` (or `already running`) |
 | 3 | `sudo ./start-stack.sh > /tmp/start.log 2>&1; tail -1 /tmp/start.log` | `stack up. UE IP 10.60.0.1. logs: …/run/<ts>` (about 6 s) |
-| 4 | `sudo ./e2e.sh full` | `TOTAL: 26 passed, 0 failed  (…/results/<ts>-full)` (about 1 min) |
+| 4 | `sudo ./demo.sh` | `RESULT: PASS  (6/6 claims proven)` (about 20 s) |
+| 5 | `sudo ./e2e.sh full` (optional, the detailed test) | `TOTAL: 26 passed, 0 failed  (…/results/<ts>-full)` (about 1 min) |
 
 Redirect start-stack's output to a file as in step 3. Piping it (`| tee`) can hang because the
 background processes keep the pipe open.
@@ -125,12 +150,45 @@ needs `lab.env` and the namespaces changed as well.
 Scripted equivalents: `./ui_acceptance.py lab-clear` and `./ui_acceptance.py lab-set` drive the same UI
 in headless Firefox.
 
-## 5. Suggested demo storyline
+## 5. Visual demo kit (GUI and video)
 
-**Quickest version:** `sudo ./demo.sh --pause --why`. It walks through the steps below on screen (configuration,
-PFCP IE, routing, uplink without NAT, downlink, distinct replies, then the no-mark break and restore). It ends
-with `RESULT: PASS (7/7 claims proven)` and saves a transcript in `results/<ts>-demo/`. Without `--why` it
-changes nothing.
+### 5.1 What is ready to use
+
+| Asset | Where | Use it for |
+|---|---|---|
+| Narrated terminal proof | `sudo ./demo.sh [--pause] [--why]` | the backbone of the video. Each step prints the evidence and a ✔. `--pause` waits for Enter between steps (talk over it). `--why` adds the "remove the mark → downlink breaks → restore" moment. Read-only without `--why` |
+| Example output | [docs/demo-transcript-example.txt](docs/demo-transcript-example.txt) | script and storyboard the video before recording |
+| UI screenshots (Framed Routes section only) | [docs/screenshots/](docs/screenshots/) | slides: `S1-create-form` (adding a route), `S2-detail` (detail row), `S4-cap-blocked` (V1 limit message), `S5-invalid-cidr` (validation hint), `P*` (same on profiles), `L0-over-limit-loaded` |
+| PFCP capture | `results/<ts>-demo/pfcp.pcap` (each demo.sh run) | Wireshark shot of the Framed-Route IE `192.168.10.0/24 0.0.0.0 1` in the PFCP Session Establishment Request (display filter `pfcp`, expand the Create PDR → PDI part) |
+| Per-step evidence files | `results/<ts>-demo/`: `ul_*.txt` (DN captures), `*.ping`, `transcript.txt` | raw data behind each claim |
+| Machine-readable counters | §6 | a live GUI (per-hop packet counts, DL mark hits) |
+
+### 5.2 Recording tips
+- **Don't show K/OPc.** The subscriber detail and edit pages in the WebConsole display the subscriber's K and
+  OPc (the free5gc default test values, but still keys). Crop or scroll past the authentication block, or
+  zoom on the "Framed Routes (IPv4)" row. The screenshots in docs/ are already cropped.
+- **Don't publish `results/` or `generated/`.** They contain the UE config with K/OPc. Only `docs/` is curated.
+- Change the route in the UI → **restart the stack** before showing traffic (§4). In a video, cut the ~20 s
+  restart or speed it up.
+- Terminal: a large font, `sudo ./demo.sh --pause`, and a dark background (it uses green/red). `--no-color`
+  gives plain text for slides.
+- A good split screen: left `sudo ./demo.sh --pause`, right `sudo ip netns exec fr-dn tcpdump -lnq -i fr-dn-n icmp`
+  (packets with the devices' own addresses scroll past live).
+- Wireshark is installed (GUI). tshark, tmux, OBS and asciinema are **not**; install what you need.
+
+### 5.3 Ideas for the visualization (not built yet)
+- **Topology view:** the nodes and addresses from §1. Animate a packet's path LAN → CPE → gNB → UPF → DN and
+  back, coloring the hop that counts it (counters in §6).
+- **"Who is talking" panel:** per-device counters (`fr-v-lan1`, `fr-v-lan2` in fr-cpe), and the DN-side
+  capture showing source 192.168.10.11 / .12 (= no NAT).
+- **Config ↔ effect:** show the WebConsole value (API in §6) next to the PFCP IE and the gtp5g route. Toggle
+  the route in the UI, restart, and the LAN path goes dark (that's negative test N1).
+- **The "why" switch:** run `sudo ./setup-lab.sh unmark` / `sudo ./setup-lab.sh upf` and watch the DL
+  mark counter and the downlink path stop and resume (negative test N2).
+- free-ran-ue has its own console (`~/free-ran-ue/console`, gNB API on 127.0.0.2:40104 per the generated
+  gnb.yaml). It might give UE/gNB state for the GUI. **Untested in this lab.**
+
+### 5.4 Suggested storyline (manual version of demo.sh)
 
 1. **Configure.** Show the UI edit page with Framed Routes `192.168.10.0/24`, then the detail page.
    Optional proof in the DB: `./subscriber.sh show`.
@@ -168,13 +226,30 @@ about 14 min. Its `results/<ts>-negative/summary.txt` is a ready-made narrative.
 | gtp5g PDR counters (per session) | `echo "upfgtp 1 1" \| sudo tee /proc/gtp5g/pdr >/dev/null; sudo cat /proc/gtp5g/pdr` (args: iface, SEID, PDR ID; here SEID 1 PDR 1 = UL, PDR 2 = DL) | yes | **Each probe of a non-existent SEID/PDR logs `proc_pdr_write: … not exists` to dmesg.** Probe only IDs you know (seen in e2e `state.txt`). Counters are per session (UE and LAN together); gtp5g has no per-LAN-host counter |
 | DL mark counter | `sudo iptables -t mangle -L PREROUTING -v -n -x` | yes | read-only. Rule tagged `/* framed-routing-demo */`; pkts = DL packets to 192.168.10.0/24 |
 | FORWARD counters | `sudo iptables -L FORWARD -v -n -x` | yes | read-only. Two tagged rules: `fr-dn-h → upfgtp` (DL) and `upfgtp → fr-dn-h` (UL) |
-| Interface counters per hop | LAN: `sudo ip netns exec fr-cpe ip -s link show fr-v-lan1` (and `fr-v-lan2`); tunnel: `sudo ip netns exec fr-cpe ip -s link show ueTun0`; UPF: `ip -s link show upfgtp`; DN: `ip -s link show fr-dn-h` | netns only | read-only. **Per-device traffic = the fr-v-lanN counters** |
+| Interface counters per hop | LAN: `sudo ip netns exec fr-cpe ip -s link show fr-v-lan1` (and `fr-v-lan2`); tunnel: `sudo ip netns exec fr-cpe ip -s link show ueTun0`; UPF: `ip -s link show upfgtp`; DN: `ip -s link show fr-dn-h` | netns only | read-only. **Per-device traffic = the fr-v-lanN counters.** `upfgtp` counts only RX (uplink): its TX stays 0 because gtp5g doesn't count downlink there. For DL use the mark counter or the PDR DL count |
 | Live packets | `sudo tcpdump -ni fr-dn-h` (N6), `sudo tcpdump -ni lo udp port 2152` (N3 GTP-U), `sudo ip netns exec fr-lan1 tcpdump -ni any` | yes | N3 runs on `lo`, so filter on port 2152 |
 | Saved captures | `results/<ts>-full/`: `pfcp.pcap` (N4 with Framed-Route), `core-cp.pcap` (NGAP+SBI+PFCP), `n3.pcap`, `n6.pcap`, `dn_fr-lan*.pcap`, `lan_fr-lan*.pcap` (plus `.txt` decodes) | no (to read) | `results/` is gitignored and holds the generated UE configs with **K/OPc** (`stack-logs/ue.yaml`). Don't publish it |
 | Logs | `run/current/core/*/free5gc.log` (all NFs), `run/current/gnb.log`, `run/current/ue.log` | no | session timeline; grep `framed` in the SMF lines |
 | Config (DB) | `./subscriber.sh show` | no | read-only |
 | Config (API) | `T=$(curl -s -X POST http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"free5gc"}' \| python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])'); curl -s -H "Token: $T" http://127.0.0.1:5000/api/subscriber/imsi-208930000000001/20893` | no | read-only. Route at `SessionManagementSubscriptionData[0].dnnConfigurations.internet.ipv4FrameRouteList` |
 | Test status | `results/<ts>-full/summary.txt` (`PASS  T5  …` lines), `results/<ts>-full/state.txt` (all of the above in one snapshot) | no | each e2e run writes a new directory; `e2e.sh` itself needs root |
+
+**Machine-readable (for a GUI).** Every interface counter is available as JSON:
+```bash
+# all hops, one line each (root, because of the namespaces); poll every 1 s for a live view
+sudo bash -c 'for spec in fr-cpe:fr-v-lan1 fr-cpe:fr-v-lan2 fr-cpe:ueTun0 :upfgtp :fr-dn-h; do
+  ns=${spec%%:*}; if=${spec#*:}
+  ip ${ns:+-n $ns} -j -s link show $if | jq -c --arg ns "$ns" --arg if "$if" \
+    "{ns:\$ns, if:\$if, rx:.[0].stats64.rx.packets, tx:.[0].stats64.tx.packets}"
+done'
+# DL mark hits (packets bytes)
+sudo iptables -t mangle -L PREROUTING -v -n -x | awk '/framed-routing-demo/ && /MARK/ {print $1, $2}'
+# configured route, as JSON (no root)
+mongosh --quiet free5gc --eval 'print(EJSON.stringify(db["subscriptionData.provisionedData.smData"].findOne({ueId:"imsi-208930000000001"},{_id:0,"dnnConfigurations.internet.ipv4FrameRouteList":1})))'
+```
+Tested on 2026-12-07 for the host interfaces (`upfgtp`, `fr-dn-h`; no root needed for those). The namespace
+part (`ip -n`) needs root and wasn't run by me. Live packets as text: `tcpdump -lnq` (line-buffered, one
+packet per line, easy to parse).
 
 Sample (from `results/20261205-141116-full/state.txt`):
 ```
@@ -199,9 +274,12 @@ Sample (from `results/20261205-141116-full/state.txt`):
 - **The DL mark is a manual host step.** The UPF doesn't install `ip route 192.168.10.0/24 dev upfgtp` or the
   mangle `MARK 0x80000018`. `setup-lab.sh upf` (called by start-stack) adds both, tagged.
 - The lab is one VM: N2/N3/N4 are on loopback addresses and the "radio" is a veth.
-- Passwordless sudo for the five lab scripts is in `/etc/sudoers.d/framed-demo`.
-  **Remove it after the project:** `sudo rm /etc/sudoers.d/framed-demo`. On a new VM, install it only if
-  you want it (paths and user inside must be edited).
+- **Passwordless sudo was removed on 2026-12-07** (`/etc/sudoers.d/framed-demo` no longer exists), so `sudo`
+  asks for a password. To allow the five lab scripts without a password for a while:
+  `sudo install -m 0440 sudoers.framed-demo /etc/sudoers.d/framed-demo` (edit the user and paths inside on
+  another VM). Remove it afterwards with `sudo rm /etc/sudoers.d/framed-demo`. `demo.sh` isn't in that rule,
+  so it always asks.
+- `env-mode.sh` and `negative.sh` call `sudo -n` internally: run `sudo -v` in the same terminal first.
 
 ## 8. Troubleshooting (problems we actually hit)
 

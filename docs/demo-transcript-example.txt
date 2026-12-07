@@ -1,0 +1,71 @@
+
+══════════════════════════════════════════════════════════════════════
+  Framed routing demo: one PDU session carries the whole LAN 192.168.10.0/24
+══════════════════════════════════════════════════════════════════════
+   fr-lan1 192.168.10.11 ─┐
+   fr-lan2 192.168.10.12 ─┐
+                         └─ CPE (UE 10.60.0.1) ── gNB ── UPF ── DN 10.100.0.2
+   mode: framed (smf 80c4fb6, upf 355eff6, webconsole 9165e7c)
+   2026-12-07 14:24:21
+
+[1/6] Configuration: what the WebConsole stored for the subscriber
+────────────────────────────────────────────────────────────────────
+   Subscriber imsi-208930000000001, slice 1/010203, DNN internet
+   ipv4FrameRouteList: 192.168.10.0/24
+   ✔ The subscriber has the framed route 192.168.10.0/24 (set in the WebConsole UI)
+
+[2/6] Control plane: the SMF tells the UPF about the LAN (PFCP, N4)
+────────────────────────────────────────────────────────────────────
+   PFCP Session Establishment Request, SMF → UPF:
+   Framed-Route IE = "192.168.10.0/24 0.0.0.0 1"   (prefix, gateway, metric)
+   ✔ The SMF sent the framed route to the UPF when the PDU session was set up
+
+[3/6] UPF host: the LAN prefix is routed into the GTP tunnel device
+────────────────────────────────────────────────────────────────────
+   ip route:  192.168.10.0/24 dev upfgtp scope link 
+   DL mark:   MARK 0x80000018 for 192.168.10.0/24 (present, 50 packets so far)
+   ✔ Traffic to 192.168.10.0/24 goes into upfgtp with the gtp5g DL mark
+
+[4/6] Uplink: each LAN device reaches the DN, and the DN sees its real address
+────────────────────────────────────────────────────────────────────
+   fr-lan1 (192.168.10.11) → DN 10.100.0.2: 3/3 replies, avg 0.997 ms
+     captured at the DN:  IP 192.168.10.11 > 10.100.0.2: ICMP echo request, id 8300, seq 1, length 64
+   fr-lan2 (192.168.10.12) → DN 10.100.0.2: 3/3 replies, avg 0.808 ms
+     captured at the DN:  IP 192.168.10.12 > 10.100.0.2: ICMP echo request, id 8319, seq 1, length 64
+   ✔ Every LAN device reaches the DN with its own address (no NAT on the CPE or the UPF)
+
+[5/6] Downlink: the DN starts the conversation with each LAN device
+────────────────────────────────────────────────────────────────────
+   DN 10.100.0.2 → fr-lan1 (192.168.10.11): 3/3 replies, avg 0.695 ms
+   DN 10.100.0.2 → fr-lan2 (192.168.10.12): 3/3 replies, avg 0.710 ms
+   packets that matched the DL mark during this step: 6
+   ✔ The DN reaches every LAN device directly (DN-initiated, through the same PDU session)
+
+[6/6] Each device answers for itself (TCP, DN → device)
+────────────────────────────────────────────────────────────────────
+   DN connects to 192.168.10.11:5201  →  reply: "I am fr-lan1 (192.168.10.11)"
+   DN connects to 192.168.10.12:5201  →  reply: "I am fr-lan2 (192.168.10.12)"
+   ✔ 2 different devices answered behind a single UE address (10.60.0.1)
+
+[why] What happens without the gtp5g DL mark rule?
+────────────────────────────────────────────────────────────────────
+   removed: MARK 0x80000018 for 192.168.10.0/24
+   fr-lan1 → DN (uplink):          0/3 replies   requests arrive, replies are lost
+   DN → fr-lan1 (downlink):        0/3 replies
+   restored: setup-lab.sh upf
+   DN → fr-lan1 after restoring:   3/3 replies, avg 0.912 ms
+   ✔ Without the mark the downlink to the LAN fails; with it, it works again
+
+══════════════════════════════════════════════════════════════════════
+  Summary
+   ✔ The subscriber has the framed route 192.168.10.0/24 (set in the WebConsole UI)
+   ✔ The SMF sent the framed route to the UPF when the PDU session was set up
+   ✔ Traffic to 192.168.10.0/24 goes into upfgtp with the gtp5g DL mark
+   ✔ Every LAN device reaches the DN with its own address (no NAT on the CPE or the UPF)
+   ✔ The DN reaches every LAN device directly (DN-initiated, through the same PDU session)
+   ✔ 2 different devices answered behind a single UE address (10.60.0.1)
+   ✔ Without the mark the downlink to the LAN fails; with it, it works again
+
+  RESULT: PASS  (7/7 claims proven)
+══════════════════════════════════════════════════════════════════════
+   transcript and captures: /home/cndi/framed-routing-demo/results/20261207-142421-demo

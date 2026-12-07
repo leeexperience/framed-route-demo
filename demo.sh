@@ -35,7 +35,7 @@ HOSTS=($LAN_HOSTS)
 TOTAL=0; OK=0; CLAIMS=()
 
 line()  { printf '%s\n' "${DIM}────────────────────────────────────────────────────────────────────${N}"; }
-step()  { echo; [ $PAUSE = 1 ] && { read -r -p "${DIM}(press Enter for the next step)${N}" </dev/tty; }
+step()  { echo; [ $PAUSE = 1 ] && { read -r -p "${DIM}(press Enter for the next step)${N}" </dev/tty 2>/dev/tty; }
           printf '%s\n' "${B}[$1] $2${N}"; line; }
 info()  { printf '   %s\n' "$*"; }
 ev()    { printf '   %s%s%s\n' "$DIM" "$*" "$N"; }      # raw evidence
@@ -69,8 +69,11 @@ echo
 printf '%s\n' "${B}══════════════════════════════════════════════════════════════════════${N}"
 printf '%s\n' "${B}  Framed routing demo: one PDU session carries the whole LAN $FRAMED_CIDR${N}"
 printf '%s\n' "${B}══════════════════════════════════════════════════════════════════════${N}"
-for h in "${HOSTS[@]}"; do info "$h ${LAN_IP[$h]} ─┐"; done
-info "$(printf '%*s' $(( ${#HOSTS[0]} + ${#LAN_IP[${HOSTS[0]}]} + 2 )) '')└─ CPE (UE $UE_IP) ── gNB ── UPF ── DN $DN_NS_IP"
+for i in "${!HOSTS[@]}"; do   # last device carries the rest of the path: "─┴─ CPE ── … ── DN"
+  h=${HOSTS[$i]}
+  if [ "$i" -lt $(( ${#HOSTS[@]} - 1 )) ]; then info "$h ${LAN_IP[$h]} ─┐"
+  else info "$h ${LAN_IP[$h]} ─┴─ CPE (UE $UE_IP) ── gNB ── UPF ── DN $DN_NS_IP"; fi
+done
 info "$(sudo -u "$LAB_USER" "$D/env-mode.sh" status 2>/dev/null | grep '^mode:')"
 info "$(date '+%Y-%m-%d %H:%M:%S')"
 
@@ -179,5 +182,6 @@ printf '%s\n' "${B}════════════════════�
 info "${DIM}transcript and captures: $R${N}"
 sleep 0.2
 sed 's/\x1b\[[0-9;]*m//g' "$R/transcript.raw" >"$R/transcript.txt" 2>/dev/null && rm -f "$R/transcript.raw"
+rm -f "$R"/*.pid
 chown -R "$LAB_USER" "$R"
 [ $OK -eq $TOTAL ]
