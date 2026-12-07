@@ -7,6 +7,7 @@ need_root
 upf_rules del
 ipt_del filter FORWARD -i "$UPF_GTP_IF" -o "$VETH_DN_HOST" -j ACCEPT
 ipt_del filter FORWARD -i "$VETH_DN_HOST" -o "$UPF_GTP_IF" -j ACCEPT
+n3_src_route del
 
 # Deleting a netns destroys veth ends inside it, which removes the peers too.
 for ns in $LAN_HOSTS "$NS_CPE" "$NS_DN"; do

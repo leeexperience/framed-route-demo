@@ -71,6 +71,19 @@ build_check() {
   return $rc
 }
 
+# DL GTP-U source address towards the gNB (see lab.env, UPF_N3_IP). No-op when N3 is the default 127.0.0.1.
+n3_src_route() {  # n3_src_route add|del
+  [ "$UPF_N3_IP" != 127.0.0.1 ] || return 0
+  if [ "$1" = add ]; then
+    ip route replace local "$GNB_N3_IP/32" dev lo src "$UPF_N3_IP" table local
+    log "route: local $GNB_N3_IP dev lo src $UPF_N3_IP (table local)"
+  elif ip route show table local "$GNB_N3_IP/32" | grep -q "src $UPF_N3_IP"; then
+    ip route del local "$GNB_N3_IP/32" dev lo src "$UPF_N3_IP" table local
+    log "route: local $GNB_N3_IP src $UPF_N3_IP removed"
+  fi
+}
+n3_src_ok() { ip route get "$GNB_N3_IP" | grep -q "src $UPF_N3_IP"; }
+
 # The host-side rules that depend on upfgtp existing (see docs/dev-log/NOTES.md).
 upf_rules() {  # upf_rules add|del
   local op=$1

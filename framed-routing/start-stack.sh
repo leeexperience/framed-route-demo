@@ -40,6 +40,7 @@ if [ "$MODE" = core ]; then
   exit 0
 fi
 ns_exists "$NS_CPE" || die "lab not set up (./setup-lab.sh base first)"
+n3_src_ok || die "DL GTP-U to the gNB would not come from $UPF_N3_IP: sudo ./setup-lab.sh base"
 bc=$(build_check) || die "the binaries don't match this repo's submodule commits:
 $bc"
 log "builds: $(tr '\n' ' ' <<<"$bc")"

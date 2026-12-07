@@ -36,7 +36,7 @@ commits; nothing has to be switched by hand.
 
 ```bash
 git clone --recursive https://github.com/leeexperience/free5gc-framed-routing.git ~/free5gc-framed-routing
-cd ~/free5gc-framed-routing && make          # NFs + WebConsole
+cd ~/free5gc-framed-routing && make          # all NFs (the default goal; the WebConsole is built below)
 cd framed-routing && ./build-fru.sh          # free-ran-ue (separate checkout, default ~/free-ran-ue)
 (cd ../webconsole/frontend && corepack enable && yarn install) && ./webconsole.sh build
 ```
@@ -252,7 +252,9 @@ Sample (from `results/20261205-141116-full/state.txt`):
   prefix must not contain the UE IP.
 - **The DL mark is a manual host step.** The UPF doesn't install `ip route 192.168.10.0/24 dev upfgtp` or the
   mangle `MARK 0x80000018`. `setup-lab.sh upf` (called by start-stack) adds both, tagged.
-- The lab is one VM: N2/N3/N4 are on loopback addresses and the "radio" is a veth.
+- The lab is one VM: N2/N3/N4 are on loopback addresses and the "radio" is a veth. Because of that,
+  `setup-lab.sh base` adds `local 127.0.0.2/32 dev lo src 127.0.0.8 table local`: gtp5g would otherwise send
+  downlink GTP-U from `127.0.0.1`, which free-ran-ue's gNB drops (config-snapshot/README.md).
 - `sudo` asks for a password. To allow the five root lab scripts without one for a while, fill in
   `sudoers.framed-demo.template` (its header has the commands) and install it into `/etc/sudoers.d/`.
   Remove it afterwards with `sudo rm /etc/sudoers.d/framed-demo`. `demo.sh` isn't in that rule, so it
@@ -271,5 +273,6 @@ Sample (from `results/20261205-141116-full/state.txt`):
 | PCF `Can't find UE SM Policy Data in UDR`, SMF 400, AMF `CreateSmContextRequest Error: 403` after saving in the UI | the subscriber was saved by a **newer** WebConsole that writes SM-policy keys as `1-010203`; UDR/PCF read `01010203` | build and run the WebConsole submodule as recorded (`./webconsole.sh build`) and save again. One-off repair: `./subscriber.sh policy-compat` |
 | `start-stack.sh`: "the binaries don't match this repo's submodule commits" | a submodule was checked out elsewhere, or a binary is older than the current commit | the message names the fix: `git submodule update -- <path>`, `make -B smf upf`, or `./webconsole.sh build` |
 | e2e E6/P1 fail: no framed route in the session | the lab subscriber was saved by a WebConsole without the Framed Routes UI, which drops the field | `./ui_acceptance.py lab-set`, then restart the stack |
+| Uplink reaches the DN (it sees 192.168.10.x) but no reply ever comes back, even for the UE itself (e2e T1 fails); N3 capture shows DL from `127.0.0.1` | the gNB-source route is missing (someone ran teardown, or removed it) | `sudo ./setup-lab.sh base` (start-stack refuses to start without it) |
 | `start-stack.sh` seems to hang when piped | background processes hold the pipe | redirect to a file (§3) |
 | Session fails right after `negative.sh two-prefixes` was interrupted | two prefixes left in the DB | `./ui_acceptance.py lab-set` (removes extra rows in the UI), then restart |

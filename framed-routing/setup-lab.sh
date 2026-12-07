@@ -61,6 +61,8 @@ base() {
   sysctl -qw net.ipv4.ip_forward=1
   ipt_add filter FORWARD -i "$UPF_GTP_IF" -o "$VETH_DN_HOST" -j ACCEPT
   ipt_add filter FORWARD -i "$VETH_DN_HOST" -o "$UPF_GTP_IF" -j ACCEPT
+  # DL GTP-U to the gNB must come from UPF_N3_IP (lab.env).
+  n3_src_route add
   log "base lab ready"
 }
 
@@ -86,6 +88,7 @@ status() {
   echo "== host"; sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter
   ip -br addr show "$VETH_CPE_HOST" 2>/dev/null; ip -br addr show "$VETH_DN_HOST" 2>/dev/null
   ip route show "$FRAMED_CIDR"
+  ip route get "$GNB_N3_IP" | head -1
   iptables -S FORWARD | head -3; iptables -S FORWARD | grep -- "$IPT_COMMENT" || true
   iptables -t mangle -S PREROUTING | grep -- "$IPT_COMMENT" || true
   for ns in "$NS_CPE" "$NS_DN" $LAN_HOSTS; do

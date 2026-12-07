@@ -112,6 +112,10 @@ To stop: `sudo ./stop-stack.sh && ./webconsole.sh stop && sudo ./teardown.sh`.
   saving them.
 - **Single UPF** only (no ULCL / I-UPF chains).
 - **No IPv6** framed routes.
-- **The downlink mark is a host step.** The UPF doesn't install `ip route <prefix> dev upfgtp` or the
-  `iptables -t mangle … MARK 0x80000018` rule that gtp5g needs for downlink to the LAN. The lab scripts
-  (`setup-lab.sh upf`, called by `start-stack.sh`) add both, tagged so they can be removed cleanly.
+- **Two host steps in the lab.** (1) The UPF doesn't install `ip route <prefix> dev upfgtp` or the
+  `iptables -t mangle … MARK 0x80000018` rule that gtp5g needs for downlink to the LAN; `setup-lab.sh upf`
+  (called by `start-stack.sh`) adds both, tagged so they can be removed cleanly. (2) With the upstream N3
+  address `127.0.0.8`, gtp5g sends downlink GTP-U from `127.0.0.1` (the kernel's source for loopback), and
+  free-ran-ue's gNB drops it (its N3 socket only accepts `upfN3Ip`). `setup-lab.sh base` adds
+  `ip route add local 127.0.0.2/32 dev lo src 127.0.0.8 table local`; `teardown.sh` removes it. This is a
+  single-host lab artifact, not part of framed routing, and `config/` stays unchanged.

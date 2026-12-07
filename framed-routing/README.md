@@ -52,7 +52,7 @@ Assumes Ubuntu 24.04 with Go, Node 20 + corepack, MongoDB, tcpdump, nc, rsync an
 # 1. the repo, with every submodule at the recorded commit
 git clone --recursive https://github.com/leeexperience/free5gc-framed-routing.git ~/free5gc-framed-routing
 cd ~/free5gc-framed-routing
-make                       # all NFs + WebConsole into bin/ and webconsole/bin/ (stamped with their commits)
+make                       # all NFs into bin/ (each stamped with its submodule commit); WebConsole: step 4
 
 # 2. gtp5g kernel module (>= 0.10.0)
 git clone https://github.com/free5gc/gtp5g.git ~/gtp5g && cd ~/gtp5g
