@@ -127,6 +127,11 @@ in headless Firefox.
 
 ## 5. Suggested demo storyline
 
+**Quickest version:** `sudo ./demo.sh --pause --why`. It walks through the steps below on screen (configuration,
+PFCP IE, routing, uplink without NAT, downlink, distinct replies, then the no-mark break and restore). It ends
+with `RESULT: PASS (7/7 claims proven)` and saves a transcript in `results/<ts>-demo/`. Without `--why` it
+changes nothing.
+
 1. **Configure.** Show the UI edit page with Framed Routes `192.168.10.0/24`, then the detail page.
    Optional proof in the DB: `./subscriber.sh show`.
 2. **Session.** `sudo ./start-stack.sh`. Show in Wireshark the PFCP Session Establishment Request carrying

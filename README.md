@@ -154,6 +154,8 @@ Framed mode only (`./env-mode.sh framed` first).
 ```bash
 sudo ./setup-lab.sh base              # namespaces, veths, FORWARD rules
 sudo ./start-stack.sh                 # core + gNB + UE, then route + DL mark
+sudo ./demo.sh                        # human-readable proof: 6 steps with evidence + one verdict line
+                                      #   (--pause between steps, --why adds the DL-mark break/restore)
 sudo ./e2e.sh smoke                   # or: full (both LAN hosts, TCP, per-device replies), 26 checks
 sudo ./stop-stack.sh
 sudo ./teardown.sh                    # removes only what setup-lab.sh added
