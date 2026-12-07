@@ -1,3 +1,5 @@
+> Legacy demo history and env-mode.sh (homework/demo switching on my VM). The project now lives on the main branch, under framed-routing/.
+
 # framed-route-demo
 
 End-to-end lab for free5GC **framed routing**: one PDU session carries a whole LAN
