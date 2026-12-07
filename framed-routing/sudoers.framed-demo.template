@@ -1,0 +1,5 @@
+# Optional: passwordless sudo for the five root lab scripts only. Replace USER and REPO, check, install:
+#   sed -e "s|@USER@|$USER|g" -e "s|@REPO@|$(cd .. && pwd)|g" sudoers.framed-demo.template > /tmp/framed-demo
+#   sudo visudo -cf /tmp/framed-demo && sudo install -m 0440 /tmp/framed-demo /etc/sudoers.d/framed-demo
+# Remove it after the project: sudo rm /etc/sudoers.d/framed-demo
+@USER@ ALL=(root) NOPASSWD: @REPO@/framed-routing/setup-lab.sh, @REPO@/framed-routing/teardown.sh, @REPO@/framed-routing/start-stack.sh, @REPO@/framed-routing/stop-stack.sh, @REPO@/framed-routing/e2e.sh

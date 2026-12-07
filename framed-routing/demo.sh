@@ -62,7 +62,7 @@ mark_pkts() { iptables -t mangle -L PREROUTING -v -n -x | awk -v c="$IPT_COMMENT
 # ---- preconditions -------------------------------------------------------------------------------
 [ -n "$UE_IP" ] && link_exists "$UPF_GTP_IF" && ns_exists "$NS_CPE" && ns_link_exists "$NS_CPE" "$UE_TUN_IF" ||
   die "the lab is not up. Bring it up first:
-    ./env-mode.sh framed && ./webconsole.sh start
+    ./webconsole.sh start
     sudo ./setup-lab.sh base && sudo ./start-stack.sh"
 
 echo
@@ -74,7 +74,7 @@ for i in "${!HOSTS[@]}"; do   # last device carries the rest of the path: "─�
   if [ "$i" -lt $(( ${#HOSTS[@]} - 1 )) ]; then info "$h ${LAN_IP[$h]} ─┐"
   else info "$h ${LAN_IP[$h]} ─┴─ CPE (UE $UE_IP) ── gNB ── UPF ── DN $DN_NS_IP"; fi
 done
-info "$(sudo -u "$LAB_USER" "$D/env-mode.sh" status 2>/dev/null | grep '^mode:')"
+info "builds: $(build_check 2>/dev/null | tr '\n' ' ')"
 info "$(date '+%Y-%m-%d %H:%M:%S')"
 
 # ---- 1. configuration ----------------------------------------------------------------------------

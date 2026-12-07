@@ -1,5 +1,11 @@
 # Framed routing lab: running notes
 
+> **Development log, kept as written.** It was produced on the development VM, where the lab lived in a
+> separate repo (`~/framed-routing-demo`) next to a free5gc checkout with local config edits, and where
+> `env-mode.sh` switched that checkout between the upstream and the framed-routing submodules. That repo's
+> history is in `framed-routing/` (git subtree) and on the `legacy-demo` branch. In this repo the lab runs
+> from `framed-routing/` against the repo root and the upstream `config/`; see [../../README.md](../../README.md).
+
 Running log of manual steps, problems found and fixes applied (source for handover.md).
 
 ## Layout

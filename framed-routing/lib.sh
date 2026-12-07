@@ -41,7 +41,37 @@ wait_for() {  # wait_for <seconds> <cmd...>
   return 1
 }
 
-# The host-side rules that depend on upfgtp existing (see NOTES.md).
+# git as the lab user (root would hit git's "dubious ownership" check on the user's repo).
+lab_git() { if [ "$(id -u)" -eq 0 ]; then sudo -u "$LAB_USER" git "$@"; else git "$@"; fi; }
+
+# Were bin/smf, bin/upf and the WebConsole built from the submodule commits this repo pins?
+# `make` stamps each binary with its submodule's commit (util/version.COMMIT_HASH). Prints one line per
+# component; returns 1 on any mismatch.
+build_check() {
+  local rc=0 c dir bin head pin stamp
+  for c in smf upf webconsole; do
+    case $c in
+      webconsole) dir=webconsole; bin=$WEBCONSOLE_DIR/bin/webconsole ;;
+      *)          dir=NFs/$c;     bin=$FREE5GC_DIR/bin/$c ;;
+    esac
+    head=$(lab_git -C "$FREE5GC_DIR/$dir" rev-parse HEAD 2>/dev/null || true)
+    pin=$(lab_git -C "$FREE5GC_DIR" ls-tree HEAD "$dir" 2>/dev/null | awk '{print $3}')
+    stamp=$(grep -aoE 'version\.COMMIT_HASH=\+?[0-9a-f]{7,40}' "$bin" 2>/dev/null | head -1 | sed -E 's/.*=\+?//' || true)
+    if [ -z "$head" ] || [ "$head" != "$pin" ]; then
+      echo "$c: checked out ${head:0:7}, but this repo pins ${pin:0:7} (git submodule update -- $dir)"; rc=1
+    elif [ -z "$stamp" ] || [ "${head#"$stamp"}" = "$head" ]; then
+      echo "$c: $bin was built from ${stamp:-an unknown commit}, not ${head:0:8} (cd $FREE5GC_DIR && make -B $c)"; rc=1
+    else
+      echo "$c: ${head:0:7} ok"
+    fi
+  done
+  if ! grep -rqs "Framed Route" "$WEBCONSOLE_DIR/public"; then
+    echo "webconsole: public/ has no Framed Routes UI (./webconsole.sh build)"; rc=1
+  fi
+  return $rc
+}
+
+# The host-side rules that depend on upfgtp existing (see docs/dev-log/NOTES.md).
 upf_rules() {  # upf_rules add|del
   local op=$1
   if [ "$op" = add ]; then

@@ -16,8 +16,7 @@ bg() {  # bg <logprefix> <dir> <cmd...>   -> <logprefix>.log / <logprefix>.pid
 # First IPv4 address on/after a YAML key line.
 yget() { grep -A1 -E "^[[:space:]]*$2:" "$1" | grep -oE "[0-9]+(\.[0-9]+){3}" | head -1; }
 
-#   sudo ./start-stack.sh core   only the free5gc core via its own run.sh (no lab, no UE/gNB);
-#                                used by `env-mode.sh check`, works in stock and framed mode
+#   sudo ./start-stack.sh core   only the free5gc core via its own run.sh (no lab, no UE/gNB)
 MODE=${1:-lab}
 case $MODE in lab|core) ;; *) die "usage: $0 [core]" ;; esac
 
@@ -41,8 +40,9 @@ if [ "$MODE" = core ]; then
   exit 0
 fi
 ns_exists "$NS_CPE" || die "lab not set up (./setup-lab.sh base first)"
-envst=$(sudo -u "$LAB_USER" "$D/env-mode.sh" status 2>&1) && grep -q '^mode: framed ' <<<"$envst" ||
-  die "the lab needs framed mode with matching binaries: ./env-mode.sh framed  (now: $(grep -E '^(mode|binaries):' <<<"$envst" | tr '\n' ' '))"
+bc=$(build_check) || die "the binaries don't match this repo's submodule commits:
+$bc"
+log "builds: $(tr '\n' ' ' <<<"$bc")"
 sudo -u "$LAB_USER" "$D/build-fru.sh" verify || die "free-ran-ue binary is not the tested build (./build-fru.sh)"
 # Sanity check: UDR/PCF read SM policy data under the hex S-NSSAI key (e.g. 01010203). The official
 # WebConsole branch writes it that way; a failure means the subscriber was saved by another build.

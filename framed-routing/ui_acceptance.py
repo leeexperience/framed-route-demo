@@ -379,7 +379,7 @@ def scenario_lab(d, action):
 
 
 def scenario_probe(d, expect_framed):
-    """Read-only: does this WebConsole build show the framed-route UI? (env-mode.sh check)"""
+    """Read-only: does this WebConsole build show the framed-route UI? (read-only probe)"""
     supi = E["SUPI"]
     pages = [("detail", f"/subscriber/{supi}/{PLMN}"), ("edit", f"/subscriber/create/{supi}/{PLMN}"),
              ("create", "/subscriber/create")]

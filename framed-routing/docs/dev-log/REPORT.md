@@ -1,5 +1,11 @@
 # Framed routing: final report (2026-12-05, last updated 2026-12-07 for the handover)
 
+> **Development log, kept as written.** It was produced on the development VM, where the lab lived in a
+> separate repo (`~/framed-routing-demo`) next to a free5gc checkout with local config edits, and where
+> `env-mode.sh` switched that checkout between the upstream and the framed-routing submodules. That repo's
+> history is in `framed-routing/` (git subtree) and on the `legacy-demo` branch. In this repo the lab runs
+> from `framed-routing/` against the repo root and the upstream `config/`; see [../../README.md](../../README.md).
+
 Autonomous runs covering Phases 1–5, then the P6 decision (rebase onto c40b94b), the reproducibility work,
 the stock/framed mode switch (2026-12-05) and the human-readable demo (2026-12-07).
 Paths are relative to `~/framed-routing-demo/` unless absolute. Detailed chronology: `NOTES.md`. For the next
@@ -33,11 +39,11 @@ e2e `results/20261205-023622-full`, UI `results/20261205-020028-ui-all`, negativ
   connectivity. The DL mark rule on the UPF host is still a manual step; negative test N2 shows why.
 - P6 (SM-policy key skew) is **resolved** by the rebase. Nothing has to be done after a UI save.
 
-**State at handover (2026-12-07):** the VM is in **framed** mode (`./env-mode.sh status`: all checksums
-match). The lab stack and WebConsole were up for your demo.sh runs today. The lab subscriber has
+**State at handover (2026-12-07):** the lab subscriber has
 `ipv4FrameRouteList: [{ipv4Mask: "192.168.10.0/24"}]`, set through the UI, and its policy data holds only the
-`01010203` key. **Passwordless sudo has been removed** (`/etc/sudoers.d/framed-demo` is gone), so every
-`sudo` asks for a password. For homework, run `./env-mode.sh stock` (README, "Switching").
+`01010203` key. Passwordless sudo is not installed; `sudoers.framed-demo.template` has an optional rule.
+The project now lives in the free5gc-framed-routing repo, where the lab was re-run against the upstream
+config (see the top-level README).
 
 ## 2. WebConsole changes (`~/free5gc/webconsole`, pushed to `me` = leeexperience/webconsole)
 
@@ -157,7 +163,7 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
 - Optionally open a separate upstream PR for the static-IP fix (`9165e7c`; upstream main needs the
   `c09f65b` version).
 - ~~After the project: `sudo rm /etc/sudoers.d/framed-demo`~~ done 2026-12-07.
-- Pass on [handover.md](handover.md) to the visualization teammate. Start them at its "Start here" section.
+- Pass on [handover.md](../../handover.md) to the visualization teammate. Start them at its "Start here" section.
 - Optional: `make` in `~/free-ran-ue` to replace the stale `build/free-ran-ue` (the lab uses `bin/free-ran-ue`
   from `./build-fru.sh`).
 - To stop everything:
@@ -171,10 +177,10 @@ Per-test evidence: `no-route/`, `no-mark/`, `two-prefixes/` (logs, pcaps, DB sna
 
 ## 7. Handover (visualization and demo video)
 
-**See the standalone [handover.md](handover.md)**, written for the teammate who builds the visualization and
+**See the standalone [handover.md](../../handover.md)**, written for the teammate who builds the visualization and
 records the video:
 - "Start here": the state, their job, the first hour, and root access now that the sudoers rule is gone.
-- §0 switching stock/framed; §1 the system and topology; §3 bring-up/down with expected output.
+- §0 getting and building the code; §1 the system and topology; §3 bring-up/down with expected output.
 - §4 changing the route in the UI.
 - §5 **visual demo kit:** demo.sh as the video backbone, cropped UI screenshots in `docs/screenshots/`, the PFCP
   capture for Wireshark, recording tips (**don't show K/OPc**, don't publish `results/`), ideas for the GUI.

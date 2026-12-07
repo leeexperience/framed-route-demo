@@ -1,8 +1,9 @@
 # Handover: framed routing demo (visualization and demo video)
 
 For the teammate building the visualization and recording the demo (GUI and video). This file is standalone.
-Detailed versions, fresh-VM setup and the full test history are in [README.md](README.md),
-[REPORT.md](REPORT.md) and [NOTES.md](NOTES.md).
+Detailed versions, first-run setup and the full test history are in [README.md](README.md),
+[docs/dev-log/REPORT.md](docs/dev-log/REPORT.md) and [docs/dev-log/NOTES.md](docs/dev-log/NOTES.md).
+All paths below are relative to `framed-routing/` in the repo; run the scripts from there.
 
 ## Start here
 
@@ -16,55 +17,34 @@ Detailed versions, fresh-VM setup and the full test history are in [README.md](R
 5G code needs to change for that. Every number you need is already readable (§6).
 
 **First hour:**
-1. `./env-mode.sh status` → if it says stock, run `./env-mode.sh framed` (§0).
+1. Get and build the code (§0). Already built? `cd framed-routing && bash -c 'source lib.sh; build_check'`
+   says whether the binaries match the repo's submodule commits.
 2. Bring the lab up (§3), then run `sudo ./demo.sh` and read its output. That is the whole story in one screen.
 3. Open http://127.0.0.1:5000 (admin / free5gc), go to Subscribers → `imsi-208930000000001`, and find
    "Framed Routes (IPv4)" (§4).
 4. Open the latest `results/<ts>-demo/pfcp.pcap` in Wireshark (§5) and find the Framed-Route IE.
 5. Read §5 (the visual demo kit) and §6 (data sources) before designing anything.
 
-**Root:** almost everything needs `sudo` (namespaces, iptables, captures). The passwordless rule was
-**removed** on 2026-12-07, so every `sudo` asks for a password. That's fine for interactive work. For long
-unattended recordings, either run `sudo -v` first (15 min), or temporarily reinstall the rule (§7) and remove
-it again afterwards.
+**Root:** almost everything needs `sudo` (namespaces, iptables, captures), and `sudo` asks for a password.
+That's fine for interactive work. For long unattended recordings, either run `sudo -v` first (15 min), or
+temporarily install the passwordless rule from `sudoers.framed-demo.template` (§7) and remove it afterwards.
 
-## 0. Switching between homework (stock) and demo (framed)
+## 0. Getting and building the code
 
-The VM has two environments. They differ only in `NFs/smf`, `NFs/upf` and `webconsole` (the binary and
-frontend `public/`):
-
-| Mode | SMF | UPF | WebConsole | Used for |
-|---|---|---|---|---|
-| `stock` | `9b8ac73` | `616a4ff` | `c40b94b` | regular free5gc work: exactly what the free5gc root commit `71e8508` pins |
-| `framed` | `80c4fb6` | `355eff6` | `9165e7c` | this demo (lab scripts, e2e, UI with Framed Routes) |
+Everything is in one repo. A recursive clone checks out the SMF, UPF and WebConsole forks at the exact
+commits; nothing has to be switched by hand.
 
 ```bash
-./env-mode.sh status                 # mode, checked-out commits, installed binaries vs the mode's checksums
-./env-mode.sh stock                  # switch to homework mode
-./env-mode.sh framed                 # switch to demo mode
-./env-mode.sh check                  # optional: start core (run.sh) + WebConsole, sanity-check, stop again
-./env-mode.sh rebuild stock|framed   # rebuild a prebuilt set (new machine, new commits or toolchain)
+git clone --recursive https://github.com/leeexperience/free5gc-framed-routing.git ~/free5gc-framed-routing
+cd ~/free5gc-framed-routing && make          # NFs + WebConsole
+cd framed-routing && ./build-fru.sh          # free-ran-ue (separate checkout, default ~/free-ran-ue)
+(cd ../webconsole/frontend && corepack enable && yarn install) && ./webconsole.sh build
 ```
+gtp5g, prerequisites and creating the lab subscriber: [README → First run](README.md#first-run).
 
-- **A switch stops everything first:** the lab stack, the WebConsole, and every process running from
-  `~/free5gc`, **including a `run.sh` you started yourself**. Then it runs `teardown.sh`. Then it checks out
-  the commits (stock: `git submodule update --checkout -- NFs/smf NFs/upf webconsole`; framed: the commits
-  above, WebConsole on branch `framed-route-c40b94b`). It installs the prebuilt set from
-  `bin-sets/<mode>/` and verifies it by sha256. It takes about 30 s, is idempotent, and ends with a line like
-  `mode: stock (smf 9b8ac73, upf 616a4ff, webconsole c40b94b)`.
-- It aborts if any of the three repos has uncommitted changes, except the WebConsole's local
-  `config/webuicfg*.yaml`. Those are kept, and a copy goes to `backups/webuicfg-<ts>/`.
-- Never touched: `~/free5gc/config/`, the other NFs, gtp5g, MongoDB, `~/free-ran-ue`.
-- **In stock mode** run free5gc the usual way (`cd ~/free5gc && ./run.sh`). The lab scripts need framed mode:
-  `start-stack.sh` refuses to start otherwise.
-- **The lab subscriber `imsi-208930000000001` stays in MongoDB.** The stock SMF ignores
-  `ipv4FrameRouteList`. But **saving that subscriber in the stock WebConsole drops the field** (the stock UI
-  doesn't know it). Back in framed mode, run `./ui_acceptance.py lab-set` (e2e check E6 flags a missing route).
-- If you rebuild smf/upf/webconsole yourself in stock mode (`make …`), `status` reports MISMATCH, because
-  the build time is embedded. `./env-mode.sh stock` reinstalls the set; `./env-mode.sh rebuild stock`
-  records your build instead.
-- `bin-sets/` is gitignored. On a new machine, run `./env-mode.sh rebuild framed` and
-  `./env-mode.sh rebuild stock` once, after the fresh setup ([README](README.md#fresh-machine-setup)).
+- `start-stack.sh` refuses to start when `bin/smf`, `bin/upf` or the WebConsole weren't built from the
+  submodule commits the repo records. Fix: `make -B smf upf` in the repo root, or `./webconsole.sh build`.
+- After `git pull`, run `git submodule update` too (the submodule commits may have moved), then rebuild.
 
 ## 1. What the system does
 
@@ -81,7 +61,7 @@ fr-lan2 192.168.10.12 ─┴─ (router, no NAT) ── ueTun0 10.60.0.1    │ 
                      └──── fr-cpe-n 10.200.1.2 ──────────────────┘
                                    │ veth ("radio")
                      host: fr-cpe-h 10.200.1.1 ── gNB (free-ran-ue, N2/N3 127.0.0.2)
-                                   │ N2 → AMF 127.0.0.18      │ N3 GTP-U → UPF 127.0.0.1:2152
+                                   │ N2 → AMF 127.0.0.18      │ N3 GTP-U → UPF 127.0.0.8:2152
                      host: free5gc core (AMF, SMF, UPF + gtp5g "upfgtp", …)   N4 PFCP SMF 127.0.0.1 ↔ UPF 127.0.0.8
                                    │ route 192.168.10.0/24 dev upfgtp + mangle MARK 0x80000018
                      host: fr-dn-h 10.100.0.1 ── fr-dn (netns) 10.100.0.2  = the DN
@@ -92,19 +72,20 @@ All names and addresses are in `lab.env`.
 
 - Exact versions (free5gc root, SMF/UPF forks, WebConsole branch `framed-route-c40b94b`, free-ran-ue,
   gtp5g, OS): [README → Versions](README.md#versions)
-- Step-by-step setup on a new VM: [README → Fresh machine setup](README.md#fresh-machine-setup)
-- free5gc config values the lab depends on: [config-snapshot/README.md](config-snapshot/README.md)
+- Step-by-step setup on a new VM: [README → First run](README.md#first-run)
+- free5gc config values the lab depends on (the lab uses the upstream `config/` unchanged):
+  [config-snapshot/README.md](config-snapshot/README.md)
 
 Everything else is derived from `lab.env`. Lines marked `PER MACHINE` are the only ones you should need
 to edit.
 
 ## 3. Bring-up and bring-down
 
-Run from `~/framed-routing-demo`. Lines starting with `sudo` need root and ask for your password (§7).
+Run from `framed-routing/`. Lines starting with `sudo` need root and ask for your password (§7).
 
 | # | Command | Expected (last line) |
 |---|---|---|
-| 0 | `./env-mode.sh framed` | `mode: framed (smf 80c4fb6, upf 355eff6, webconsole 9165e7c)` |
+| 0 | built once (§0) | `bash -c 'source lib.sh; build_check'` → three `ok` lines |
 | 1 | `sudo ./setup-lab.sh base` | `base lab ready` |
 | 2 | `./webconsole.sh start` | `WebConsole up at http://127.0.0.1:5000 (pid …)` (or `already running`) |
 | 3 | `sudo ./start-stack.sh > /tmp/start.log 2>&1; tail -1 /tmp/start.log` | `stack up. UE IP 10.60.0.1. logs: …/run/<ts>` (about 6 s) |
@@ -120,8 +101,6 @@ sudo ./stop-stack.sh      # UE, gNB, all NFs (the route goes with upfgtp; the ma
 ./webconsole.sh stop
 sudo ./teardown.sh        # route, mark, namespaces, veths: only what the lab added (tagged "framed-routing-demo")
 ```
-To go back to regular free5gc work afterwards: `./env-mode.sh stock`.
-
 If start-stack refuses to start, it says why: config mismatch with lab.env, wrong free-ran-ue binary, SM
 policy data not readable, or core already running (run `sudo ./stop-stack.sh` first). See §8.
 
@@ -274,24 +253,23 @@ Sample (from `results/20261205-141116-full/state.txt`):
 - **The DL mark is a manual host step.** The UPF doesn't install `ip route 192.168.10.0/24 dev upfgtp` or the
   mangle `MARK 0x80000018`. `setup-lab.sh upf` (called by start-stack) adds both, tagged.
 - The lab is one VM: N2/N3/N4 are on loopback addresses and the "radio" is a veth.
-- **Passwordless sudo was removed on 2026-12-07** (`/etc/sudoers.d/framed-demo` no longer exists), so `sudo`
-  asks for a password. To allow the five lab scripts without a password for a while:
-  `sudo install -m 0440 sudoers.framed-demo /etc/sudoers.d/framed-demo` (edit the user and paths inside on
-  another VM). Remove it afterwards with `sudo rm /etc/sudoers.d/framed-demo`. `demo.sh` isn't in that rule,
-  so it always asks.
-- `env-mode.sh` and `negative.sh` call `sudo -n` internally: run `sudo -v` in the same terminal first.
+- `sudo` asks for a password. To allow the five root lab scripts without one for a while, fill in
+  `sudoers.framed-demo.template` (its header has the commands) and install it into `/etc/sudoers.d/`.
+  Remove it afterwards with `sudo rm /etc/sudoers.d/framed-demo`. `demo.sh` isn't in that rule, so it
+  always asks.
+- `negative.sh` calls `sudo -n` internally: run `sudo -v` in the same terminal first.
 
 ## 8. Troubleshooting (problems we actually hit)
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Everything looks configured, but the SMF/UPF behave like upstream (no Framed-Route IE) | stale `bin/smf`, `bin/upf` (built before the framed-route commits) | `cd ~/free5gc && make -B smf upf` |
+| Everything looks configured, but the SMF/UPF behave like upstream (no Framed-Route IE) | stale `bin/smf`, `bin/upf` (built before the framed-route commits) | `make -B smf upf` in the repo root (start-stack now refuses stale binaries) |
 | gNB: `initial context setup: missing mandatory IE`, no ueTun0 | a free-ran-ue binary built from locally edited source (NAS Follow-On Request = 0) | `./build-fru.sh`. start-stack refuses any other binary (`build-fru.sh verify`) |
 | gNB can't reach the AMF, or GTP-U goes nowhere | free-ran-ue config IPs (`amfN2Ip`, `upfN3Ip`) don't match the core | configs are generated from lab.env by `gen-config.sh`; start-stack checks lab.env against amfcfg/upfcfg/smfcfg |
 | LAN ↔ DN ping fails, the UE ping works, FORWARD counters grow in `policy DROP` | Docker sets FORWARD policy DROP | `sudo ./setup-lab.sh base` adds the tagged ACCEPT rules (e2e E3 checks them) |
 | LAN → DN requests arrive but replies never come back | DL mark rule missing | `sudo ./setup-lab.sh upf` (e2e E4 checks it) |
-| PCF `Can't find UE SM Policy Data in UDR`, SMF 400, AMF `CreateSmContextRequest Error: 403` after saving in the UI | the subscriber was saved by a **newer** WebConsole that writes SM-policy keys as `1-010203`; UDR/PCF read `01010203` | build and run the official branch `framed-route-c40b94b` (`./webconsole.sh build`, which warns on another branch) and save again. One-off repair: `./subscriber.sh policy-compat` |
-| `start-stack.sh`: "the lab needs framed mode with matching binaries" | the VM is in stock mode, or someone rebuilt smf/upf/webconsole | `./env-mode.sh framed` (`./env-mode.sh status` shows what differs) |
-| e2e E6/P1 fail right after a switch back to framed | the lab subscriber was saved in the stock WebConsole, which drops the framed route | `./ui_acceptance.py lab-set`, then restart the stack |
+| PCF `Can't find UE SM Policy Data in UDR`, SMF 400, AMF `CreateSmContextRequest Error: 403` after saving in the UI | the subscriber was saved by a **newer** WebConsole that writes SM-policy keys as `1-010203`; UDR/PCF read `01010203` | build and run the WebConsole submodule as recorded (`./webconsole.sh build`) and save again. One-off repair: `./subscriber.sh policy-compat` |
+| `start-stack.sh`: "the binaries don't match this repo's submodule commits" | a submodule was checked out elsewhere, or a binary is older than the current commit | the message names the fix: `git submodule update -- <path>`, `make -B smf upf`, or `./webconsole.sh build` |
+| e2e E6/P1 fail: no framed route in the session | the lab subscriber was saved by a WebConsole without the Framed Routes UI, which drops the field | `./ui_acceptance.py lab-set`, then restart the stack |
 | `start-stack.sh` seems to hang when piped | background processes hold the pipe | redirect to a file (§3) |
 | Session fails right after `negative.sh two-prefixes` was interrupted | two prefixes left in the DB | `./ui_acceptance.py lab-set` (removes extra rows in the UI), then restart |

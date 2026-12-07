@@ -8,7 +8,7 @@
 #   ./subscriber.sh policy-check             (exit 1 if UDR/PCF cannot find SM policy data)
 #   ./subscriber.sh policy-compat            (OPTIONAL repair tool, not needed with the c40b94b-based
 #                                             WebConsole branch: adds the hex S-NSSAI key UDR/PCF read
-#                                             when a newer WebConsole wrote "1-010203"; see NOTES.md)
+#                                             when a newer WebConsole wrote "1-010203"; see docs/dev-log/NOTES.md)
 source "$(dirname "$0")/lib.sh"
 COL="subscriptionData.provisionedData.smData"
 Q="{ueId:'$SUPI', servingPlmnId:'$SERVING_PLMN', 'singleNssai.sst':$SNSSAI_SST, 'singleNssai.sd':'$SNSSAI_SD'}"
