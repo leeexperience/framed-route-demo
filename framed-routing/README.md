@@ -36,7 +36,7 @@ Tested together; a different combination may work but has not been tested.
 | Go | go1.26.2 linux/amd64 | |
 | Node / yarn | Node v20.20.2; yarn 4.1.0 in `webconsole/frontend` | |
 | MongoDB | server 8.2.12, mongosh 2.12.0 | |
-| Tools | tcpdump 4.99.4, iptables 1.8.10 (nf_tables), rsync, nc, jq; UI tests only: Firefox (snap) + geckodriver 0.35.0 | |
+| Tools | tcpdump 4.99.4, tshark 4.2.2 (for `show-interfaces.sh`), iptables 1.8.10 (nf_tables), rsync, nc, jq; UI tests only: Firefox (snap) + geckodriver 0.35.0 | |
 
 The submodule commits are recorded by the repo itself (`git submodule status`); a `--recursive` clone
 checks them out. Why the WebConsole is based on `c40b94b` (the pinned one) and not on upstream main:
@@ -45,7 +45,7 @@ newer upstream WebConsole writes SM-policy S-NSSAI keys as `1-010203`. The pinne
 
 ## First run
 
-Assumes Ubuntu 24.04 with Go, Node 20 + corepack, MongoDB, tcpdump, nc, rsync and jq installed, as in the
+Assumes Ubuntu 24.04 with Go, Node 20 + corepack, MongoDB, tcpdump, tshark, nc, rsync and jq installed, as in the
 [free5GC install guide](https://free5gc.org/guide/).
 
 ```bash
@@ -94,11 +94,30 @@ sudo ./start-stack.sh > /tmp/start.log 2>&1; tail -1 /tmp/start.log   # core + g
 sudo ./demo.sh                        # human-readable proof: 6 steps with evidence + one verdict line
                                       #   (--pause between steps, --why adds the DL-mark break/restore)
 sudo ./e2e.sh smoke                   # or: full (both LAN hosts, TCP, per-device replies), 26 checks
+./show-interfaces.sh results/<ts>-full   # per-interface evidence (N4, N3, N6, CPE) from that run's pcaps
+sudo ./show-interfaces.sh --live      # capture now (1 ping lan1 -> DN, 1 ping DN -> lan2) and summarize
 sudo ./stop-stack.sh
 sudo ./teardown.sh                    # removes only what setup-lab.sh added
 ```
 Redirect start-stack's output to a file: a pipe can hang, because the background processes keep it open.
 Results (PASS/FAIL summary, pcaps, logs, gtp5g state) go to `results/<timestamp>-<mode>/` (gitignored).
+
+### Per-interface evidence: `show-interfaces.sh`
+
+Reads the pcaps of a run (needs tshark: `sudo apt-get install tshark`, answer **No** to non-root capture) and
+prints one section per interface. Each section ends with PASS/FAIL, the pcap and frame numbers to open in
+Wireshark ("Go to packet").
+
+| Section | pcap (written by `e2e.sh` and `--live`) | PASS when |
+|---|---|---|
+| N4 PFCP | `pfcp.pcap` (from run.sh's capture, udp 8805) | the Session Establishment Request carries Framed-Route `192.168.10.0/24 0.0.0.0 1` in the UL (Access) and DL (Core) Create PDRs, and the Response cause is 1 (Request accepted). Also shows the Session Modification with the gNB's DL TEID |
+| N3 GTP-U | `n3.pcap` (lo, udp 2152) | every LAN device has UL and DL packets, all devices use **the same UL TEID and the same DL TEID** (one PDU session), and the TEIDs match N4 |
+| N6 | `n6.pcap` (`fr-dn-h`, all IP) | each device ↔ DN in plain IP with its own address; no GTP-U on N6; the DN's peers are only the UE and 192.168.10.x (no NAT). The host's own packets (e.g. mDNS) are ignored |
+| CPE | `cpe_fr-v-lan1.pcap`, `cpe_fr-v-lan2.pcap`, `cpe_ueTun0.pcap` (in `fr-cpe`) | each LAN port carries only its device, both directions; both devices cross `ueTun0` with their own addresses (routed, no NAT) |
+
+`--live` needs the lab up; it saves to `results/<ts>-live/` (also `interfaces.txt`). Its N4 section shows the
+PFCP of the current session (from run.sh's capture), since pings create no new PFCP messages. Results made by
+an `e2e.sh` older than the CPE captures fail the CPE section ("no capture").
 
 WebConsole and UI tests (normal user, no sudo):
 ```bash
@@ -125,6 +144,7 @@ user and repo path, check with `visudo -cf`, install into `/etc/sudoers.d/`; rem
 | `gen-config.sh`, `build-fru.sh` | free-ran-ue configs from lab.env; the pinned free-ran-ue build |
 | `subscriber.sh`, `webconsole.sh` | MongoDB subscriber inspection/backup; WebConsole build/start/stop |
 | `demo.sh`, `e2e.sh`, `negative.sh` | human-readable proof; 26-check end-to-end test; break-and-restore tests |
+| `show-interfaces.sh` | per-interface evidence (N4, N3, N6, CPE) from a run's pcaps, or `--live` |
 | `ui_acceptance.py`, `webdriver.py` | WebConsole UI tests (geckodriver, no Selenium) |
 | `config-snapshot/` | the upstream config values the lab depends on |
 | `docs/` | screenshots, an example transcript, the development log |

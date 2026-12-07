@@ -72,8 +72,13 @@ res P1 $? "PFCP Session Establishment carries Framed-Route '$FRAMED_CIDR 0.0.0.0
 [ -n "$UE_IP" ]; res P2 $? "PDU session up, UE IP ${UE_IP:-none}"
 
 # --- data plane ---------------------------------------------------------------
-cap_start host "$VETH_DN_HOST" n6 icmp
+# N6 captures all IP (not just ICMP) so show-interfaces.sh can prove no GTP-U leaks onto N6.
+cap_start host "$VETH_DN_HOST" n6 ip
 cap_start host lo n3 "udp port 2152"
+# CPE side (for show-interfaces.sh): each LAN port of the CPE bridge, and the UE tunnel.
+CPE_CAPS=""
+for h in $LAN_HOSTS; do cap_start "$NS_CPE" "$(lan_veth "$h")" "cpe_$(lan_veth "$h")" ip; CPE_CAPS+=" cpe_$(lan_veth "$h")"; done
+cap_start "$NS_CPE" "$UE_TUN_IF" "cpe_$UE_TUN_IF" ip; CPE_CAPS+=" cpe_$UE_TUN_IF"
 nsx "$NS_CPE" ping -c "$PING_COUNT" -W 2 -I "$UE_IP" "$DN_NS_IP" >"$R/T1_ping.txt" 2>&1
 res T1 $? "UE ($UE_IP) -> DN $DN_NS_IP ping (baseline session)"
 
@@ -115,6 +120,7 @@ if [ "$MODE" = full ]; then
 fi
 cap_stop n6
 cap_stop n3
+for c in $CPE_CAPS; do cap_stop "$c"; done
 # UL GTP-U must go to the UPF N3 address the SMF advertises (smfcfg = upfcfg = UPF_N3_IP).
 grep -q "> ${UPF_N3_IP}.2152: UDP" "$R/n3.txt"
 res T.n3 $? "UL GTP-U on N3 sent to $UPF_N3_IP:2152" "see n3.txt"

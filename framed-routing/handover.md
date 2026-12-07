@@ -138,6 +138,7 @@ in headless Firefox.
 | Narrated terminal proof | `sudo ./demo.sh [--pause] [--why]` | the backbone of the video. Each step prints the evidence and a ✔. `--pause` waits for Enter between steps (talk over it). `--why` adds the "remove the mark → downlink breaks → restore" moment. Read-only without `--why` |
 | Example output | [docs/demo-transcript-example.txt](docs/demo-transcript-example.txt) | script and storyboard the video before recording |
 | UI screenshots (Framed Routes section only) | [docs/screenshots/](docs/screenshots/) | slides: `S1-create-form` (adding a route), `S2-detail` (detail row), `S4-cap-blocked` (V1 limit message), `S5-invalid-cidr` (validation hint), `P*` (same on profiles), `L0-over-limit-loaded` |
+| Per-interface proof | `sudo ./show-interfaces.sh --live` (or `./show-interfaces.sh results/<ts>-full`) | one screen per interface for the video: N4 (Framed-Route IE in the UL/DL Create PDRs, cause accepted), N3 (one table of GTP-U packets: **both devices use the same TEID**), N6 (plain IP, devices' own addresses), CPE (each LAN port, both devices on `ueTun0`). Ends with `RESULT: N4 PASS N3 PASS N6 PASS CPE PASS` and frame numbers for Wireshark. Example: [docs/evidence/20261207-162159-live/interfaces.txt](../docs/evidence/20261207-162159-live/interfaces.txt) |
 | PFCP capture | `results/<ts>-demo/pfcp.pcap` (each demo.sh run) | Wireshark shot of the Framed-Route IE `192.168.10.0/24 0.0.0.0 1` in the PFCP Session Establishment Request (display filter `pfcp`, expand the Create PDR → PDI part) |
 | Per-step evidence files | `results/<ts>-demo/`: `ul_*.txt` (DN captures), `*.ping`, `transcript.txt` | raw data behind each claim |
 | Machine-readable counters | §6 | a live GUI (per-hop packet counts, DL mark hits) |
@@ -153,7 +154,10 @@ in headless Firefox.
   gives plain text for slides.
 - A good split screen: left `sudo ./demo.sh --pause`, right `sudo ip netns exec fr-dn tcpdump -lnq -i fr-dn-n icmp`
   (packets with the devices' own addresses scroll past live).
-- Wireshark is installed (GUI). tshark, tmux, OBS and asciinema are **not**; install what you need.
+- Wireshark and tshark are installed. tmux, OBS and asciinema are **not**; install what you need.
+- For the interface walk-through, run `sudo ./show-interfaces.sh --live` in a wide terminal (≥ 110 columns),
+  then open the N3 frames it lists in Wireshark (`results/<ts>-live/n3.pcap`, "Go to packet") to show the TEID
+  in the GTP header.
 
 ### 5.3 Ideas for the visualization (not built yet)
 - **Topology view:** the nodes and addresses from §1. Animate a packet's path LAN → CPE → gNB → UPF → DN and
