@@ -1,0 +1,48 @@
+
+ RUN  v4.1.11 /home/cndi/final-repo/webconsole/frontend
+
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default profile > build 6ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default profile > parse 1ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > profile with up security > build 1ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > profile with up security > parse 0ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default values > defaultDnnConfig should match schema 4ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default values > defaultUpSecurity should match schema 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > default subscription > build 5ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > default subscription > parse 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > subscription with up security > build 2ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > subscription with up security > parse 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OPc subscription > build 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OPc subscription > parse 0ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OP subscription > build 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OP subscription > parse 0ms
+ ✓ src/lib/dtos/subscription.test.ts > a stored DNN without staticIpAddress loads with static IP disabled 1ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > accepts 192.168.10.0/24 3ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > accepts 10.0.0.0/8 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > accepts 203.0.113.7/32 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > accepts 0.0.0.0/1 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "" 1ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "192.168.10.0" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "192.168.10.0/" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "2001:db8::/32" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "192.168.10.0/24 " 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "256.1.1.0/24" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "10.0.0.0/0" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "10.0.0.0/33" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > ipv4CidrError > rejects "192.168.10.5/24" 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > framed route conversion > empty list is omitted from the API object 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > framed route conversion > routes are stored as [{ ipv4Mask }] 1ms
+ ✓ src/lib/dtos/framed-route.test.ts > framed route conversion > parse keeps every stored entry (over-limit data stays visible) 0ms
+ ✓ src/lib/dtos/framed-route.test.ts > subscriber framed route > build writes ipv4FrameRouteList into smData 3ms
+ ✓ src/lib/dtos/framed-route.test.ts > subscriber framed route > editing another field keeps the route (API -> form -> API) 1ms
+ ✓ src/lib/dtos/framed-route.test.ts > subscriber framed route > form resolver accepts one route 3ms
+ ✓ src/lib/dtos/framed-route.test.ts > subscriber framed route > form resolver blocks a second route with the V1 message 2ms
+ ✓ src/lib/dtos/framed-route.test.ts > subscriber framed route > form resolver rejects an invalid CIDR 1ms
+ ✓ src/lib/dtos/framed-route.test.ts > profile framed route > round trip keeps the route 2ms
+ ✓ src/lib/dtos/framed-route.test.ts > profile framed route > profile route carries into a subscriber created from it 1ms
+ ✓ src/lib/dtos/framed-route.test.ts > profile framed route > profile form resolver blocks a second route 1ms
+
+ Test Files  3 passed (3)
+      Tests  39 passed (39)
+   Start at  16:36:56
+   Duration  409ms (transform 368ms, setup 0ms, import 530ms, tests 57ms, environment 0ms)
+

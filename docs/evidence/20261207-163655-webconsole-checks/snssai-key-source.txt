@@ -1,0 +1,15 @@
+## c40b94b frontend/src/lib/dtos/subscription.ts (smPolicySnssaiData key)
+291:        smPolicySnssaiData: Object.fromEntries(
+292-          subscription.SnssaiConfigurations.map((s) => [
+293-            s.sst.toString().padStart(2, "0") + s.sd,
+## upstream main 20332f4 frontend/src/lib/dtos/subscription.ts
+260:function formatSMPolicySnssaiKey(s: SnssaiConfigurationDTO): string {
+261-  const sd = s.sd?.toLowerCase();
+262-  return sd && sd !== "ffffff" ? `${s.sst}-${sd}` : `${s.sst}`;
+263-}
+## pinned PCF eb57557 internal/util/pcf_util.go GetSMPolicyDnnData
+160-	}
+161:	snssaiStr := SnssaiModelsToHex(*snssai)
+162-	for key, snssaiData := range data.SmPolicySnssaiData {
+163-		if !strings.EqualFold(key, snssaiStr) {
+164-			continue

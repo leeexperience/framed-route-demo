@@ -1,0 +1,17 @@
+PASS  UI0  login as admin
+PASS  S1  create subscriber imsi-208930000000002 via UI -> smData ipv4FrameRouteList=['192.168.10.0/24']
+PASS  S1b  DNN without routes has no ipv4FrameRouteList field (omitted, not [])
+PASS  S2  detail page lists 192.168.10.0/24
+PASS  S3  edit AMBR+5QI via UI keeps route (form loaded '192.168.10.0/24'; db routes=['192.168.10.0/24'], uplink=300 Mbps, 5qi=8)
+PASS  S4  second route blocked: message 'The current SMF (V1) supports only one IPv4 framed route per DNN.', stayed on form=True, db unchanged=['192.168.10.0/24']
+PASS  S5  non-canonical CIDR rejected: 'Host bits must be zero (did you mean 192.168.10.0/24?)', db unchanged=['192.168.10.0/24']
+PASS  S6  removing the route via UI drops the field and keeps the other edits
+PASS  S7  cleanup: deleted test subscriber imsi-208930000000002 (HTTP 204)
+PASS  P1  create profile framed-route-test via UI -> profileData route=['192.168.10.0/24']
+PASS  P2  profile detail page lists 192.168.10.0/24
+PASS  P3  edit profile AMBR keeps route (db routes=['192.168.10.0/24'], uplink=400 Mbps)
+PASS  P4  profile second route blocked: 'The current SMF (V1) supports only one IPv4 framed route per DNN.', db unchanged=['192.168.10.0/24']
+PASS  P5  subscriber imsi-208930000000003 created from profile has route=['192.168.10.0/24'] (form loaded '192.168.10.0/24')
+PASS  P6  cleanup DELETE /api/subscriber/imsi-208930000000003/20893 (HTTP 204)
+PASS  P6  cleanup DELETE /api/profile/framed-route-test (HTTP 200)
+TOTAL: 16 passed, 0 failed

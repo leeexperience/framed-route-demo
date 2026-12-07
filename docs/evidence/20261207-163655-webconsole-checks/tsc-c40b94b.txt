@@ -1,0 +1,9 @@
+src/ListItems.tsx(17,11): error TS2339: Property 'user' does not exist on type 'UserContext | undefined'.
+src/ListItems.tsx(20,16): error TS2339: Property 'enableCognitoAuth' does not exist on type '{ enablePagination: boolean; }'.
+src/SimpleListMenu.tsx(62,10): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: { component: ElementType<any, keyof IntrinsicElements>; } & ListItemOwnProps & CommonProps & Omit<any, "children" | ... 15 more ... | "secondaryAction">): Element | null', gave the following error.
+    Property 'component' is missing in type '{ children: Element; button: true; id: string; "aria-haspopup": string; "aria-controls": string; "aria-label": string; "aria-expanded": string | undefined; onClick: (event: MouseEvent<HTMLElement, MouseEvent>) => void; }' but required in type '{ component: ElementType<any, keyof IntrinsicElements>; }'.
+  Overload 2 of 2, '(props: DefaultComponentProps<ListItemTypeMap<{}, "li">>): Element | null', gave the following error.
+    Type '{ children: Element; button: true; id: string; "aria-haspopup": "listbox"; "aria-controls": string; "aria-label": string; "aria-expanded": "true" | undefined; onClick: (event: MouseEvent<HTMLElement, MouseEvent>) => void; }' is not assignable to type 'IntrinsicAttributes & ListItemOwnProps & CommonProps & Omit<Omit<DetailedHTMLProps<LiHTMLAttributes<HTMLLIElement>, HTMLLIElement>, "ref"> & { ...; }, "children" | ... 15 more ... | "secondaryAction">'.
+      Property 'button' does not exist on type 'IntrinsicAttributes & ListItemOwnProps & CommonProps & Omit<Omit<DetailedHTMLProps<LiHTMLAttributes<HTMLLIElement>, HTMLLIElement>, "ref"> & { ...; }, "children" | ... 15 more ... | "secondaryAction">'.
+src/pages/ChangePassword.tsx(34,11): error TS2339: Property 'user' does not exist on type 'UserContext | undefined'.

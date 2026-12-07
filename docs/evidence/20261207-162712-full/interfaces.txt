@@ -1,0 +1,58 @@
+
+Per-interface evidence: framed route 192.168.10.0/24, UE 10.60.0.1
+/home/cndi/final-repo/framed-routing/results/20261207-162712-full
+
+── N4  PFCP (udp 8805)  SMF <-> UPF ──────────────────────────────────
+  Session Establishment Request (frame 5), Create PDRs:
+    PDR  direction  F-TEID       UE IP       SDF filter                           Framed-Route
+    1    UL(Access) 0x00000002   10.60.0.1   permit out ip from any to assigned   192.168.10.0/24 0.0.0.0 1
+    2    DL(Core)   -            10.60.0.1   permit out ip from any to assigned   192.168.10.0/24 0.0.0.0 1
+    4    DL(Core)   -            10.60.0.1   permit out ip from 1.1.1.1/32 to assigned 192.168.10.0/24 0.0.0.0 1
+  Session Establishment Response (frame 6): cause 1 (Request accepted)
+  Session Modification Request  (frame 7): DL FAR outer header -> gNB 127.0.0.2, TEID 0x00000001
+  Session Modification Response (frame 8): cause 1 (Request accepted)
+  PASS  Framed-Route '192.168.10.0/24 0.0.0.0 1' in the UL and DL Create PDRs; session accepted
+  pcap: /home/cndi/final-repo/framed-routing/results/20261207-162712-full/pfcp.pcap   frames: 5,6,7,8
+
+── N3  GTP-U (udp 2152)  gNB 127.0.0.2 <-> UPF 127.0.0.8 ─────────────
+    dir TEID        outer src > dst           inner src > dst               pkts  frames
+    UL  0x00000002  127.0.0.2 > 127.0.0.8     10.60.0.1 > 10.100.0.2           3  1,3,5
+    UL  0x00000002  127.0.0.2 > 127.0.0.8     192.168.10.11 > 10.100.0.2       6  7,8,9,10,11,12
+    UL  0x00000002  127.0.0.2 > 127.0.0.8     192.168.10.12 > 10.100.0.2       6  13,14,15,16,17,18
+    DL  0x00000001  127.0.0.8 > 127.0.0.2     10.100.0.2 > 10.60.0.1           3  2,4,6
+    fr-lan1  192.168.10.11  UL TEID 0x00000002   DL TEID none
+    fr-lan2  192.168.10.12  UL TEID 0x00000002   DL TEID none
+    TEIDs differ between devices, or a device has no traffic in one direction
+    UL TEID = N4 UL PDR F-TEID 0x00000002. 
+  FAIL  LAN traffic in both directions inside GTP-U; all devices share one UL and one DL TEID
+  pcap: /home/cndi/final-repo/framed-routing/results/20261207-162712-full/n3.pcap   frames: 7,13
+
+── N6  fr-dn-h (UPF -> DN 10.100.0.2) ────────────────────────────────
+    src > dst (as seen on N6)       proto  pkts  frames
+    10.60.0.1 > 10.100.0.2          ICMP      3  1,3,5
+    10.100.0.2 > 10.60.0.1          ICMP      3  2,4,6
+    192.168.10.11 > 10.100.0.2      ICMP      3  7,9,11
+    10.100.0.2 > 192.168.10.11      ICMP      6  8,10,12,13,14,15
+    192.168.10.11 > 10.100.0.2      TCP       3  16,19,21
+    10.100.0.2 > 192.168.10.11      TCP       8  17,18,20,22,23,24,25,26
+    192.168.10.12 > 10.100.0.2      ICMP      3  27,29,31
+    10.100.0.2 > 192.168.10.12      ICMP      6  28,30,32,33,34,35
+    192.168.10.12 > 10.100.0.2      TCP       3  36,39,41
+    10.100.0.2 > 192.168.10.12      TCP       8  37,38,40,42,43,44,45,46
+    GTP-U packets on N6: 0.  Peers of the DN other than UE / 192.168.10.x: none
+  PASS  every LAN device <-> DN in plain IP with its own address: no GTP header, no NAT to the UE IP
+  pcap: /home/cndi/final-repo/framed-routing/results/20261207-162712-full/n6.pcap   frames: 7,8,16,17,27,28,36,37
+
+── CPE  fr-cpe: LAN ports -> ueTun0 (UE) ─────────────────────────────
+    fr-v-lan1   (fr-lan1 192.168.10.11)  to DN   6 pkts, from DN   0 pkts   frames 1,2,3,4,5,6
+    fr-v-lan2   (fr-lan2 192.168.10.12)  to DN   6 pkts, from DN   0 pkts   frames 1,2,3,4,5,6
+    ueTun0 (the UE's tunnel; every packet here goes through the one PDU session):
+      src > dst                       pkts  frames
+      10.60.0.1 > 10.100.0.2             3  1,3,5
+      10.100.0.2 > 10.60.0.1             3  2,4,6
+      192.168.10.11 > 10.100.0.2         6  7,8,9,10,11,12
+      192.168.10.12 > 10.100.0.2         6  13,14,15,16,17,18
+  FAIL  each LAN port carries only its device; both devices' packets cross ueTun0 with their own addresses (routed, no NAT)
+  pcap: cpe_fr-v-lan1.pcap cpe_fr-v-lan2.pcap cpe_ueTun0.pcap   frames: ueTun0: 7,13
+
+RESULT: N4 PASS N3 FAIL N6 PASS CPE FAIL

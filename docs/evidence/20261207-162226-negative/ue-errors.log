@@ -1,0 +1,2 @@
+2026/12/07 16:29:40 [EROR][UE][UE] Error processing PDU session establishment: error read NAS PDU Session Establishment Accept: EOF
+2026/12/07 16:29:40 [EROR] [UE] error starting UE 0: error read NAS PDU Session Establishment Accept: EOF

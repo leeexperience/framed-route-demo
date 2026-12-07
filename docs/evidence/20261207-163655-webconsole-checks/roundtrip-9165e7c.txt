@@ -1,0 +1,9 @@
+
+ RUN  v4.1.11 /home/cndi/final-repo/webconsole/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  16:37:30
+   Duration  301ms (transform 86ms, setup 0ms, import 119ms, tests 6ms, environment 0ms)
+

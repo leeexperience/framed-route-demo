@@ -285,3 +285,39 @@ host: gNB (UE side on 10.200.1.1, N2/N3 127.0.0.2) ── UPF (N3 127.0.0.1, upf
   Use the mangle MARK counter or the gtp5g PDR DL count for downlink.
 - Tools on the VM: Wireshark (GUI) and jq yes; tshark, tmux, OBS and asciinema not installed.
 - REPORT.md: summary rows for demo.sh and env-mode, state at handover, manual steps, handover pointer.
+
+### 2026-12-07 show-interfaces.sh and the final report (final repo, main)
+Autonomous; where a decision was needed I took the more conservative option and noted it here.
+- **show-interfaces.sh** (new): per-interface proof from a run's pcaps (N4, N3, N6, CPE), each section ending in
+  PASS/FAIL with the pcap and frame numbers. `--live` captures, sends 1 ping lan1→DN and 1 ping DN→lan2, saves
+  `results/<ts>-live/` and analyses it as the normal user.
+  - Needs tshark: installed with apt, answering **No** to non-root capture (wireshark-common/install-setuid
+    false). The capture itself is always tcpdump as root; tshark only reads files. Added to the prerequisites.
+  - e2e.sh now also captures each CPE LAN port and `ueTun0` (in fr-cpe). Its N6 capture filter went from `icmp`
+    to `ip`, so that "no GTP-U on N6" is checked on all traffic, not only ICMP. Nothing else in e2e changed.
+  - N6 ignores packets that don't involve the DN (the host's own mDNS on fr-dn-h made the first version FAIL),
+    and says how many it ignored. Conservative: the check stays strict for everything to/from the DN.
+  - Bugs found while checking against raw pcaps and fixed: the per-device TEID table used the outer instead of
+    the inner address; the TEID cross-check printed "!=" for an empty set.
+  - Checked against the raw pcaps with tcpdump: frame 7 GTP header `32ff 0058 0000 0002`; UL 31 / DL 32
+    packets in n3.pcap of 20261207-162044-full, the same as the tool's table.
+- Runs on the final repo (all in framed-routing/results/): e2e full 26/26 (20261207-162044-full) and the tool
+  all PASS on it; `--live` all PASS (…-162159-live); negative OVERALL PASS (…-162226-negative), with the
+  tool FAILing as expected during N1 (…-162409-full) and N2 (…-162712-full); restores 26/26; UI 16/16
+  (…-163332-ui-all); WebConsole checks (…-163655-webconsole-checks); routing/radio validity (…-163809-validity).
+- **Evidence in git:** results/ stays gitignored. Files the report cites were copied to docs/evidence/<same
+  name>/ after a K/OPc scan. Excluded: core-cp.pcap (SBI with authentication data), generated configs, full
+  MongoDB dumps, full-page screenshots. From core-cp.pcap only the 4 sm-data frames (no auth data, scanned)
+  were extracted to sbi-sm-data.pcap.
+- **Top-level README.md** rewritten as the final report in Traditional Chinese (sections 1–14). Decisions:
+  - The CPE uses a plain `default dev ueTun0` route, not policy routing; the report states the actual mechanism.
+  - gtp5g's "no PDR found" message is logged at INFO and doesn't show in dmesg, so the report doesn't claim it;
+    the no-mark failure is shown by captures (no DL TEID on N3) instead.
+  - The round-trip evidence (c40b94b drops the route on load→save) comes from a vitest file run against each
+    version's own mapper; vitest swallowed console.log, so the test writes its line to a file.
+  - SMF/UPF sections and the team contributions are placeholders (TODO) as asked; nothing about them was guessed.
+  - Screenshots: 4 element crops of the Framed Routes section (S1, S2, S4, S5), viewed: no keys. The P5 crop
+    was identical to S1 and was dropped.
+  - Mermaid diagrams were checked for parser-breaking characters but not rendered locally; each has a text
+    version next to it or the same facts in a table.
+- Tools on the VM now include tshark 4.2.2 (earlier note said not installed).

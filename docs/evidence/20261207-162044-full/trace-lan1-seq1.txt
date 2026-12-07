@@ -1,0 +1,10 @@
+# One ICMP echo (fr-lan1 -> DN, seq 1), followed across the capture points of this run (epoch seconds).
+# capture       frame  time               inner src > dst            ICMP type  id     GTP TEID
+cpe_fr-v-lan1.pcap 1      1796631653.849051000 192.168.10.11 > 10.100.0.2 8 request  34577  -
+cpe_ueTun0.pcap 7      1796631653.849065000 192.168.10.11 > 10.100.0.2 8 request  34577  -
+n3.pcap         7      1796631653.849496000 192.168.10.11 > 10.100.0.2 8 request  34577  0x00000002
+n6.pcap         8      1796631653.849556000 192.168.10.11 > 10.100.0.2 8 request  34577  -
+n6.pcap         9      1796631653.852339000 10.100.0.2 > 192.168.10.11 0 reply    34577  -
+n3.pcap         8      1796631653.852381000 10.100.0.2 > 192.168.10.11 0 reply    34577  0x00000001
+cpe_ueTun0.pcap 8      1796631653.852716000 10.100.0.2 > 192.168.10.11 0 reply    34577  -
+cpe_fr-v-lan1.pcap 2      1796631653.852746000 10.100.0.2 > 192.168.10.11 0 reply    34577  -

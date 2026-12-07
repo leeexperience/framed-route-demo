@@ -1,0 +1,33 @@
+
+ RUN  v4.1.11 /tmp/claude-1000/s/222761734001/scratchpad/wc-c40b94b/frontend
+
+ ❯ src/lib/dtos/subscription.test.ts (9 tests | 1 failed | 8 skipped) 14ms
+   × a stored DNN without staticIpAddress loads with static IP disabled 11ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/dtos/subscription.test.ts > a stored DNN without staticIpAddress loads with static IP disabled
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ src/lib/dtos/subscription.test.ts:357:93
+    355|   delete stored.SessionManagementSubscriptionData[0].dnnConfigurations…
+    356|   const dto = new SubscriptionMapperImpl(new FlowsMapperImpl()).mapFro…
+    357|   expect(dto.SnssaiConfigurations[0].dnnConfigurations["internet"].ena…
+       |                                                                                             ^
+    358|   const resaved = new SubscriptionMapperImpl(new FlowsMapperImpl()).ma…
+    359|   expect(resaved.SessionManagementSubscriptionData[0].dnnConfiguration…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 8 skipped (9)
+   Start at  16:37:13
+   Duration  330ms (transform 101ms, setup 0ms, import 132ms, tests 14ms, environment 0ms)
+

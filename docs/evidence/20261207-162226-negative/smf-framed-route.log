@@ -1,0 +1,2 @@
+time="2026-12-07T16:29:30.540946700+08:00" level="error" msg="apply sm policy decision error: framed route V1 requires exactly one IPv4 prefix" CAT="PduSess" NF="SMF" pdu_session_id="4" supi="imsi-208930000000001"
+time="2026-12-07T16:29:30.540992628+08:00" level="error" msg="PDUSessionSMContextCreate err: framed route V1 requires exactly one IPv4 prefix" CAT="PduSess" NF="SMF" pdu_session_id="4" supi="imsi-208930000000001"

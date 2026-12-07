@@ -1,0 +1,50 @@
+negative tests: no-route no-mark two-prefixes   (/home/cndi/final-repo/framed-routing/results/20261207-162226-negative)
+== N1 no-route: remove the framed route (via the UI) and re-establish the session
+    e2e: TOTAL: 11 passed, 15 failed  (/home/cndi/final-repo/framed-routing/results/20261207-162409-full)
+    ok   E6 FAIL (expected FAIL)
+    ok   P1 FAIL (expected FAIL)
+    ok   T2 FAIL (expected FAIL)
+    ok   T3 FAIL (expected FAIL)
+    ok   T6 FAIL (expected FAIL)
+    ok   T7 FAIL (expected FAIL)
+    ok   T.distinct FAIL (expected FAIL)
+    ok   P2 PASS (expected PASS)
+    ok   T1 PASS (expected PASS)
+    ok   T.n3 PASS (expected PASS)
+    ok   T.n6 PASS (expected PASS)
+    PFCP Framed-Route occurrences: 0 (expected 0)
+    DN capture lines for LAN hosts: 0 (expected 0)
+PASS  N1 no-route: LAN traffic blocked, UE session still works
+  restore: set the route through the UI
+    restored: e2e full 26/26 PASS (/home/cndi/final-repo/framed-routing/results/20261207-162635-full)
+== N2 no-mark: remove only the DL mark rule (route to upfgtp stays)
+    e2e: TOTAL: 14 passed, 12 failed  (/home/cndi/final-repo/framed-routing/results/20261207-162712-full)
+    ok   E4 FAIL (expected FAIL)
+    ok   T2 FAIL (expected FAIL)
+    ok   T3 FAIL (expected FAIL)
+    ok   T6 FAIL (expected FAIL)
+    ok   T7 FAIL (expected FAIL)
+    ok   T4 FAIL (expected FAIL)
+    ok   T5 FAIL (expected FAIL)
+    ok   T8 FAIL (expected FAIL)
+    ok   T9 FAIL (expected FAIL)
+    ok   T.distinct FAIL (expected FAIL)
+    ok   E6 PASS (expected PASS)
+    ok   P1 PASS (expected PASS)
+    ok   P2 PASS (expected PASS)
+    ok   T1 PASS (expected PASS)
+    ok   T2.nat PASS (expected PASS)
+    ok   T6.nat PASS (expected PASS)
+    ok   T.n6 PASS (expected PASS)
+    DN saw LAN echo requests: 3 ; lan1 saw DN-initiated requests: 0 (expected >0 ; 0)
+PASS  N2 no-mark: DL to the framed prefix is dropped without the mark
+  restore: setup-lab.sh upf
+    restored: e2e full 26/26 PASS (/home/cndi/final-repo/framed-routing/results/20261207-162810-full)
+== N3 two-prefixes: write two IPv4 prefixes with mongosh, SMF V1 must reject the session
+    start-stack failed as expected: [16:30:31] ERROR: ueTun0 not up in fr-cpe; see /home/cndi/final-repo/framed-routing/run/20261207-162924/ue.log
+    SMF: apply sm policy decision error: framed route V1 requires exactly one IPv4 prefix
+    PFCP Framed-Route IEs: 0 (expected 0); SBI mentions of 192.168.20.0/24: 2
+PASS  N3 two-prefixes: SMF rejects with 'requires exactly one IPv4 prefix'
+  restore: open the subscriber in the UI (shows 2 rows + limit message), delete the extra row, save
+    restored: e2e full 26/26 PASS (/home/cndi/final-repo/framed-routing/results/20261207-163157-full)
+OVERALL: PASS

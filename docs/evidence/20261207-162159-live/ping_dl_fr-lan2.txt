@@ -1,0 +1,6 @@
+PING 192.168.10.12 (192.168.10.12) 56(84) bytes of data.
+64 bytes from 192.168.10.12: icmp_seq=1 ttl=62 time=0.597 ms
+
+--- 192.168.10.12 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.597/0.597/0.597/0.000 ms

@@ -1,0 +1,79 @@
+[
+  {
+    "servingPlmnId": "20893",
+    "singleNssai": {
+      "sst": 1,
+      "sd": "010203"
+    },
+    "dnnConfigurations": {
+      "internet": {
+        "sscModes": {
+          "defaultSscMode": "SSC_MODE_1",
+          "allowedSscModes": [
+            "SSC_MODE_2",
+            "SSC_MODE_3"
+          ]
+        },
+        "5gQosProfile": {
+          "5qi": 8,
+          "arp": {
+            "priorityLevel": 8
+          },
+          "priorityLevel": 8
+        },
+        "sessionAmbr": {
+          "uplink": "300 Mbps",
+          "downlink": "1000 Mbps"
+        },
+        "ipv4FrameRouteList": [
+          {
+            "ipv4Mask": "192.168.10.0/24"
+          }
+        ],
+        "pduSessionTypes": {
+          "defaultSessionType": "IPV4",
+          "allowedSessionTypes": [
+            "IPV4"
+          ]
+        }
+      }
+    },
+    "ueId": "imsi-208930000000002"
+  },
+  {
+    "singleNssai": {
+      "sst": 1,
+      "sd": "112233"
+    },
+    "dnnConfigurations": {
+      "internet": {
+        "5gQosProfile": {
+          "arp": {
+            "priorityLevel": 8
+          },
+          "priorityLevel": 8,
+          "5qi": 8
+        },
+        "sessionAmbr": {
+          "uplink": "1000 Mbps",
+          "downlink": "1000 Mbps"
+        },
+        "pduSessionTypes": {
+          "defaultSessionType": "IPV4",
+          "allowedSessionTypes": [
+            "IPV4"
+          ]
+        },
+        "sscModes": {
+          "defaultSscMode": "SSC_MODE_1",
+          "allowedSscModes": [
+            "SSC_MODE_2",
+            "SSC_MODE_3"
+          ]
+        }
+      }
+    },
+    "ueId": "imsi-208930000000002",
+    "servingPlmnId": "20893"
+  }
+]

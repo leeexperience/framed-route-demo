@@ -1,0 +1,9 @@
+
+ RUN  v4.1.11 /tmp/claude-1000/s/222761734001/scratchpad/wc-c40b94b/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  16:37:29
+   Duration  295ms (transform 94ms, setup 0ms, import 125ms, tests 6ms, environment 0ms)
+

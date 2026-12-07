@@ -1,0 +1,23 @@
+
+ RUN  v4.1.11 /tmp/claude-1000/s/222761734001/scratchpad/wc-c40b94b/frontend
+
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default profile > build 4ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default profile > parse 1ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > profile with up security > build 1ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > profile with up security > parse 0ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default values > defaultDnnConfig should match schema 3ms
+ ✓ src/lib/dtos/profile.test.ts > ProfileDTO > default values > defaultUpSecurity should match schema 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > default subscription > build 4ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > default subscription > parse 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > subscription with up security > build 2ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > subscription with up security > parse 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OPc subscription > build 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OPc subscription > parse 0ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OP subscription > build 1ms
+ ✓ src/lib/dtos/subscription.test.ts > SubscriptionDTO > OP subscription > parse 0ms
+
+ Test Files  2 passed (2)
+      Tests  14 passed (14)
+   Start at  16:37:05
+   Duration  344ms (transform 239ms, setup 0ms, import 316ms, tests 27ms, environment 2ms)
+

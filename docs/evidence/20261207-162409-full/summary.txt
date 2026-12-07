@@ -1,0 +1,29 @@
+results: /home/cndi/final-repo/framed-routing/results/20261207-162409-full
+UE IP: 10.60.0.1  framed: 192.168.10.0/24  lan: fr-lan1 fr-lan2
+PASS  E1  host ip_forward=1
+PASS  E2  rp_filter 0/2 on host+cpe path
+PASS  E3  FORWARD upfgtp<->DN accepted (policy=DROP)
+PASS  E4  exactly one DL mark rule, -d 192.168.10.0/24 only (not 10.60.0.0/16)
+PASS  E5  ue.yaml SUPI/DNN/S-NSSAI match subscriber (imsi-208930000000001 internet 1/010203)
+FAIL  E6  MongoDB smData has ipv4FrameRouteList 192.168.10.0/24
+PASS  E7  CPE namespace has no NAT rules
+FAIL  P1  PFCP Session Establishment carries Framed-Route '192.168.10.0/24 0.0.0.0 1'  -- /home/cndi/final-repo/framed-routing/run/20261207-162402/core/20261207_162402/free5gc.pcap
+PASS  P2  PDU session up, UE IP 10.60.0.1
+PASS  T1  UE (10.60.0.1) -> DN 10.100.0.2 ping (baseline session)
+FAIL  T2  UL fr-lan1 (192.168.10.11) -> DN ping
+FAIL  T2.nat  DN sees source 192.168.10.11 (not NATed)  -- see dn_fr-lan1.txt
+FAIL  T3  DL DN -> fr-lan1 (192.168.10.11) ping (DN-initiated)
+FAIL  T3.src  fr-lan1 sees source 10.100.0.2  -- see lan_fr-lan1.txt
+FAIL  T4  TCP fr-lan1 -> DN:5201
+FAIL  T5  TCP DN -> fr-lan1:5201 (DN-initiated), reply ''
+FAIL  T6  UL fr-lan2 (192.168.10.12) -> DN ping
+FAIL  T6.nat  DN sees source 192.168.10.12 (not NATed)  -- see dn_fr-lan2.txt
+FAIL  T7  DL DN -> fr-lan2 (192.168.10.12) ping (DN-initiated)
+FAIL  T7.src  fr-lan2 sees source 10.100.0.2  -- see lan_fr-lan2.txt
+FAIL  T8  TCP fr-lan2 -> DN:5201
+FAIL  T9  TCP DN -> fr-lan2:5201 (DN-initiated), reply ''
+FAIL  T.distinct  DN got a distinct reply from each device (0/2)  -- see tcp_dl_*.rx
+PASS  T.n3  UL GTP-U on N3 sent to 127.0.0.8:2152
+PASS  T.n3b  no GTP-U sent to any other UPF address
+PASS  T.n6  N6 (host fr-dn-h) shows only DN/UE/framed addresses, no MASQUERADE
+TOTAL: 11 passed, 15 failed  (/home/cndi/final-repo/framed-routing/results/20261207-162409-full)

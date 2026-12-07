@@ -1,0 +1,40 @@
+## fr-cpe: routes (the CPE's only way out is the UE tunnel)
+default dev ueTun0 scope link 
+10.200.1.0/30 dev fr-cpe-n proto kernel scope link src 10.200.1.2 
+192.168.10.0/24 dev fr-br-lan proto kernel scope link src 192.168.10.1 
+## fr-cpe: route lookup for a LAN packet to the DN
+10.100.0.2 from 192.168.10.11 dev ueTun0 
+    cache iif fr-br-lan 
+## fr-cpe: NAT table (must be empty)
+-P PREROUTING ACCEPT
+-P INPUT ACCEPT
+-P OUTPUT ACCEPT
+-P POSTROUTING ACCEPT
+## fr-cpe: ip_forward / rp_filter
+net.ipv4.ip_forward = 1
+net.ipv4.conf.all.rp_filter = 0
+net.ipv4.conf.ueTun0.rp_filter = 0
+## host: route lookup for DN -> LAN (must be upfgtp)
+192.168.10.11 from 10.100.0.2 dev upfgtp 
+    cache iif fr-dn-h 
+## host: routes mentioning the framed prefix or the radio link
+10.200.1.0/30 dev fr-cpe-h proto kernel scope link src 10.200.1.1 
+192.168.10.0/24 dev upfgtp scope link 
+## host: does the host have a path to the LAN other than upfgtp? (routes via fr-cpe-h)
+0
+## fr-dn: routes
+default via 10.100.0.1 dev fr-dn-n 
+10.100.0.0/24 dev fr-dn-n proto kernel scope link src 10.100.0.2 
+## lan hosts: routes
+-- fr-lan1
+default via 192.168.10.1 dev fr-v-lan1-n 
+192.168.10.0/24 dev fr-v-lan1-n proto kernel scope link src 192.168.10.11 
+-- fr-lan2
+default via 192.168.10.1 dev fr-v-lan2-n 
+192.168.10.0/24 dev fr-v-lan2-n proto kernel scope link src 192.168.10.12 
+## host NAT POSTROUTING rules
+-P POSTROUTING ACCEPT
+-A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
+## mangle mark rule (counters)
+    pkts      bytes target     prot opt in     out     source               destination         
+      59     4032 MARK       0    --  *      *       0.0.0.0/0            192.168.10.0/24      /* framed-routing-demo */ MARK set 0x80000018
