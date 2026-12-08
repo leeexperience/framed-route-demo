@@ -433,11 +433,306 @@ SMF 這三個檔案完成的是「**從訂閱取得網段 → 建立規則內容
 
 ### 4.2 UPF
 
-> **TODO（UPF 負責組員撰寫）**
-> 建議涵蓋：改了什麼、為什麼、關鍵函式與檔案、V1 限制、commit 連結。
-> 目前使用的 commit：[`355eff6`](https://github.com/joshhandsome/go-upf/commit/355eff6dc6905cfd95d4156560a2dcbf316063e8)
+本節對應 commit [`355eff6`](https://github.com/joshhandsome/go-upf/commit/355eff6dc6905cfd95d4156560a2dcbf316063e8)。正式功能的修改集中在 [`internal/forwarder/gtp5g.go`](https://github.com/joshhandsome/go-upf/blob/355eff6dc6905cfd95d4156560a2dcbf316063e8/internal/forwarder/gtp5g.go)；本節先說明功能流程，不展開測試檔案。
 
-`gtp5g` 自 v0.10.0（`cd33e7e`）起已支援 framed route，本專案直接沿用（測試版本為 0.10.2），無需修改。
+**大方向：UPF 讀取 PFCP 訊息中 PDI 的 Framed Route，檢查並整理成網段，包成 Netlink 設定欄位，再沿用原本的流程交給 gtp5g。**
+
+```text
+SMF
+  │ PFCP：Framed-Route = "192.168.10.0/24 0.0.0.0 1"
+  ▼
+UPF 的 Go 程式
+  ① newPdi() 讀取 PDI 中的 Framed-Route
+  ② framedRouteCIDR() 檢查內容，取出 "192.168.10.0/24"
+  ③ 包成 Netlink 欄位，加入整個 PDI 的設定清單
+  ④ 沿用既有 PDR 建立流程傳送
+  ▼
+Linux kernel 中的 gtp5g
+  將網段納入規則，供實際處理封包時使用
+```
+
+#### 4.2.1 為什麼要傳「網段」給 gtp5g？
+
+這裡有兩個不同層次的原因。
+
+**第一個是功能需求：gtp5g 必須知道這條 UE session 後方有哪些 IP。** 本實驗 UE 自己的 IP 是 `10.60.0.1`，但分店電腦 A、B 是 `192.168.10.11` 與 `192.168.10.12`。只知道 UE IP，無法據此辨識這兩台設備屬於哪個後方 LAN。傳入 `192.168.10.0/24`，就能一次描述整個分店網段，而不必為每台 LAN 電腦各傳一個位址。
+
+- 上行：A 送出的封包來源是 `192.168.10.11`；gtp5g 可依規則檢查這個來源是否屬於該 UE 後方網段。
+- 下行：總公司送給 A 的封包目的地是 `192.168.10.11`；gtp5g 可依網段找到對應 PDR，再依其關聯的轉送規則送入 UE 的 tunnel。實驗中的 Linux 路由與 downlink mark 仍需另行設定，見第 3.4 節。
+
+**第二個是介面格式：這個 gtp5g 的 Framed Route 設定欄位接收的是 CIDR 網段字串，不是完整的「網段＋gateway＋metric」。** 因此 UPF 要把 PFCP 的 `"192.168.10.0/24 0.0.0.0 1"` 轉成 `"192.168.10.0/24"`。
+
+這不代表 Netlink 只能傳網段。**Netlink 是 Linux 程式與核心傳遞設定的通道**，也能傳 UE IP、TEID 等資料；此處只傳 CIDR，是因為 gtp5g 的這個欄位如此定義。封包要走哪條 tunnel，則由同一套 PDR／FAR 中的其他設定提供，不需要把 PFCP 字串中的 gateway 當成另一個 Linux 下一跳來安裝。
+
+`gtp5g` 自 v0.10.0（`cd33e7e`）起已支援 framed route，本專案直接沿用（測試版本為 0.10.2），無需修改。這次補的是 UPF Go 程式將 PFCP 設定交到既有核心功能的這一段。
+
+#### 4.2.2 newPdi()：讀出 PFCP PDI 裡的 Framed Route
+
+SMF 的 `newPDIIE()` 負責組出 PFCP PDI；UPF 的 `newPdi()` 則讀取收到的 PFCP PDI，轉成準備交給核心的 Netlink 設定欄位。
+
+![newPdi 新增 Framed Route 分支，讀取字串並整理成網段](docs/images/upf/01-read-framed-route.png)
+
+原本的流程會先拆開 PDI：
+
+```go
+ies, err := i.PDI()
+```
+
+`ies` 是 PDI 裡各個 IE（Information Element，訊息欄位）的清單。接著原本的迴圈逐一查看欄位類型：
+
+```go
+for _, x := range ies {
+    switch x.Type {
+        // 依欄位類型分別處理
+    }
+}
+```
+
+以上是流程節錄。我們新增 `case ie.FramedRoute:`，表示「如果目前這個欄位是 Framed Route，就進入以下處理」：
+
+```go
+case ie.FramedRoute:
+    value, err := x.FramedRoute()
+    if err != nil {
+        return nil, errors.Wrap(err, "decode Framed-Route")
+    }
+    prefix, err := framedRouteCIDR(value)
+    if err != nil {
+        return nil, err
+    }
+```
+
+`x.FramedRoute()` 讀出欄位中的字串。它與 SMF 的動作正好接起來：
+
+```text
+SMF：ie.NewFramedRoute(...) 將字串放進 PFCP 欄位
+                         ↓
+UPF：x.FramedRoute() 從 PFCP 欄位取出字串
+                         ↓
+value = "192.168.10.0/24 0.0.0.0 1"
+```
+
+讀取失敗就回傳錯誤；`errors.Wrap()` 只是補上錯誤發生在哪個步驟的說明。成功後呼叫 `framedRouteCIDR(value)`，檢查內容並取得網段。
+
+#### 4.2.3 framedRouteCIDR()：先驗證，再取出 CIDR
+
+![framedRouteCIDR 檢查輸入格式與 IPv4 網段](docs/images/upf/02-validate-cidr.png)
+
+這個函式的輸入、輸出如下：
+
+```text
+輸入："192.168.10.0/24 0.0.0.0 1"
+                    ↓ 檢查格式與網段
+輸出："192.168.10.0/24"
+```
+
+先依空白切開字串：
+
+```go
+fields := strings.Fields(value)
+```
+
+得到：
+
+```go
+[]string{"192.168.10.0/24", "0.0.0.0", "1"}
+```
+
+接著檢查：
+
+```go
+if len(fields) != 1 && (len(fields) != 3 || fields[1] != "0.0.0.0" || fields[2] != "1") {
+    return "", errors.Errorf("unsupported Framed-Route %q: expected CIDR [0.0.0.0 1]", value)
+}
+```
+
+這段條件的白話意思是：**只接受「只有一個網段」或「網段後面接 0.0.0.0 1」這兩種格式。**
+
+| 收到的內容 | 結果 |
+|---|---|
+| `192.168.10.0/24` | 接受只有 CIDR 的格式。 |
+| `192.168.10.0/24 0.0.0.0 1` | 接受本次 SMF 使用的格式。 |
+| `192.168.10.0/24 10.1.1.1 1` | 拒絕：這一版無法套用另外指定的 gateway。 |
+| `192.168.10.0/24 0.0.0.0 5` | 拒絕：這一版不處理其他 metric。 |
+
+因此這不是無條件把後面兩段丟掉。先確認是支援的語意，才取出網段，避免忽略不支援的設定卻回報成功。
+
+接下來的檢查與 SMF 類似：
+
+```go
+prefix, err := netip.ParsePrefix(fields[0])
+if err != nil || !prefix.Addr().Is4() || prefix.Bits() == 0 {
+    return "", errors.Errorf("invalid IPv4 Framed-Route %q", value)
+}
+prefix = prefix.Masked()
+if !prefix.Addr().IsGlobalUnicast() {
+    return "", errors.Errorf("Framed-Route must be a unicast IPv4 prefix: %q", value)
+}
+return prefix.String(), nil
+```
+
+- `ParsePrefix()`：將第一段文字解析成網段；拒絕格式錯誤、非 IPv4 或 `/0`。
+- `Masked()`：清除主機位元，例如 `192.168.10.11/24` 整理成 `192.168.10.0/24`。
+- `IsGlobalUnicast()`：檢查整理後的網路位址；這不是要求公網 IP，私有位址如 `192.168.10.0` 也能通過。
+- `return prefix.String(), nil`：回傳標準網段字串，`nil` 表示沒有錯誤。
+
+即使 SMF 已做驗證，UPF 作為訊息接收端仍需自行檢查，確保收到的是自己能處理的內容。
+
+#### 4.2.4 nl.Attr 與 nl.AttrList：把網段裝進設定清單
+
+在 `newPdi()` 中，我們新增：
+
+```go
+var framedRoutes nl.AttrList
+```
+
+先分清楚型別：
+
+| 名稱 | 型別 | 白話意思 |
+|---|---|---|
+| `attrs`（newPdi 內） | `nl.AttrList` | 整個 PDI 的 Netlink 設定欄位清單。 |
+| `framedRoutes` | `nl.AttrList` | 只裝 Framed Route 網段欄位的清單。 |
+| `nl.Attr{...}` | `nl.Attr` | 一個欄位，包含 `Type`（欄位類型）和 `Value`（內容）。 |
+
+**Attr 是一個欄位，AttrList 是多個欄位組成的清單。Value 可以是字串，也可以是另一份欄位清單。** 因此可以形成巢狀結構。
+
+取得網段後，先限制每個 PDI 只能有一筆：
+
+```go
+if len(framedRoutes) != 0 {
+    return nil, errors.New("framed route V1 supports one IPv4 prefix per PDI")
+}
+```
+
+如果清單已經有一筆，現在又讀到一筆，就回傳錯誤。這是「每個 PDI 最多一個網段」，不是整台 UPF 只能服務一個分店。
+
+接著加入網段子欄位：
+
+```go
+framedRoutes = append(framedRoutes, nl.Attr{
+    Type:  1,
+    Value: nl.AttrString(prefix),
+})
+```
+
+`nl.AttrString(prefix)` 把網段包成 Netlink 字串值；`Type: 1` 是這個清單中子欄位使用的編號，**不是路由 metric，也不是 PDR ID**。完成後仍只是 Go 記憶體裡的資料，尚未送出。
+
+#### 4.2.5 加入原本的 attrs：為什麼又包一層？
+
+![把 Framed Route 清單包成 PDI_FRAMED_ROUTE 欄位，再加入 PDI 的 attrs](docs/images/upf/03-append-nested-attrs.png)
+
+```go
+if len(framedRoutes) != 0 {
+    // AttrList sets NLA_F_NESTED; AttrString includes a terminating NUL.
+    attrs = append(attrs, nl.Attr{
+        Type:  gtp5gnl.PDI_FRAMED_ROUTE,
+        Value: framedRoutes,
+    })
+}
+```
+
+這裡 append 到 `attrs` 的是一個 `nl.Attr`；`framedRoutes` 那份 `nl.AttrList` 則放在這個欄位的 `Value` 裡，沒有直接攤開加入外層清單。
+
+為什麼要再包一層？**外層用 Type 告訴 gtp5g「這是 Framed Route 設定」，內層清單才列出具體網段。** 這是接收端預期的欄位結構。
+
+```text
+attrs                                      ← nl.AttrList
+├─ 其他 PDI 欄位                            ← nl.Attr
+│
+└─ Framed Route 欄位                        ← nl.Attr
+     ├─ Type: PDI_FRAMED_ROUTE
+     └─ Value: framedRoutes                 ← nl.AttrList
+          └─ 網段欄位                       ← nl.Attr
+               ├─ Type: 1
+               └─ Value: "192.168.10.0/24"  ← 字串值
+```
+
+若拆成兩步，等價的教學寫法是：
+
+```go
+// 將整份網段清單，放入一個標示為 Framed Route 的欄位。
+framedRouteAttr := nl.Attr{
+    Type:  gtp5gnl.PDI_FRAMED_ROUTE,
+    Value: framedRoutes,
+}
+
+// 再把這個欄位加入整個 PDI 的設定清單。
+attrs = append(attrs, framedRouteAttr)
+```
+
+註解中的 `NLA_F_NESTED` 表示欄位裡還有子欄位；字串結尾的 `NUL` 是核心接收字串所需的格式細節，分別由 `AttrList` 與 `AttrString` 處理。
+
+最後沿用原本的：
+
+```go
+return attrs, nil
+```
+
+把整份 PDI 設定交回呼叫端。**只宣告或填入 framedRoutes 還不夠，必須加入 attrs，原本的後續流程才會把它一起帶走。**
+
+#### 4.2.6 最後在哪裡送到 gtp5g？沿用原本的 PDR 流程
+
+原本的 [`BuildCreatePDRPlan()`](https://github.com/joshhandsome/go-upf/blob/355eff6dc6905cfd95d4156560a2dcbf316063e8/internal/forwarder/gtp5g.go#L842) 會呼叫 `newPdi()`：
+
+```go
+case ie.PDI:
+    v, err := g.newPdi(i)
+    if err != nil {
+        return nil, errors.Wrap(err, "CreatePDR: failed to parse PDI")
+    }
+    if v != nil {
+        attrs = append(attrs, nl.Attr{
+            Type:  gtp5gnl.PDR_PDI,
+            Value: v,
+        })
+    }
+```
+
+`v` 就是剛才回傳的 PDI 設定，裡面已經有 Framed Route。這裡再將 PDI 包入整個 PDR 的設定。注意，這個函式裡的 `attrs` 與 `newPdi()` 裡的 `attrs` 是不同區域變數，只是同名。
+
+原本的程式接著把整份 PDR 設定存入 `PDRPlan.Attrs`。`PDRPlan` 可以理解成「準備建立這條 PDR 所需的資料」，此時仍在準備階段。
+
+真正執行 session 建立時，既有流程會呼叫：
+
+```go
+gtp5gnl.CreatePDROID(g.client, g.link.link, p.OID, p.Attrs)
+```
+
+[查看完整呼叫與錯誤處理](https://github.com/joshhandsome/go-upf/blob/355eff6dc6905cfd95d4156560a2dcbf316063e8/internal/forwarder/gtp5g.go#L1985)
+
+其中 `p.OID` 識別 session 與 PDR，**`p.Attrs` 就是包含 Framed Route 的完整 PDR 設定**。這個呼叫將設定交給 gtp5gnl 函式庫，由它組成 Netlink 訊息並送給核心的 gtp5g。
+
+```text
+newPdi()
+  讀取 Framed-Route、驗證並整理網段       ← 新增
+  放入 framedRoutes，再加入 PDI attrs   ← 新增
+             ↓
+return attrs                             ← 原本就有
+             ↓
+BuildCreatePDRPlan()
+  將 PDI 放入 PDR，保存到 p.Attrs        ← 原本就有
+             ↓
+gtp5gnl.CreatePDROID(..., p.Attrs)         ← 原本就有
+             ↓
+Netlink → kernel 的 gtp5g
+```
+
+所以本次不需要重寫傳送功能，而是讓原本送出的規則多帶上 Framed Route。既有的 `BuildUpdatePDRPlan()` 也共用 `newPdi()`，執行更新時使用 `UpdatePDROID()`；這不代表目前已支援訂閱變更的自動同步，修改訂閱後仍需重建 session。
+
+#### 4.2.7 V1 限制與責任邊界
+
+| 項目 | UPF V1 行為 |
+|---|---|
+| 網段數量 | 每個 PDI 最多一個 IPv4 Framed Route；第二筆即拒絕。 |
+| IPv6 | 遇到 `ie.FramedIPv6Route` 直接回傳錯誤。 |
+| 文字格式 | 接受純 CIDR，或 CIDR 後接 `0.0.0.0 1`；其他 gateway／metric 不支援。 |
+| 網段驗證 | 拒絕無效 CIDR、非 IPv4、`/0`；整理主機位元並檢查網路位址。 |
+| 未設定 Framed Route | 不新增此 Netlink 欄位，沿用既有處理。 |
+| Linux 路由與 mark | 此修改不自動建立，由實驗腳本設定。 |
+| 核心支援 | 需搭配支援 Framed Route 的 gtp5g；此處沿用其既有介面。 |
+
+SMF 負責從訂閱讀取網段並組出 PFCP；UPF 這次負責把 PFCP 中的網段設定轉交 gtp5g。實際封包的比對與轉送由 gtp5g 依 PDR／FAR 等規則處理。
+
 
 ### 4.3 WebConsole
 
