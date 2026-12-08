@@ -153,9 +153,283 @@ iptables -t mangle -I PREROUTING 1 -d 192.168.10.0/24 -j MARK --set-mark 0x80000
 
 ### 4.1 SMF
 
-> **TODO（SMF 負責組員撰寫）**
-> 建議涵蓋：改了什麼、為什麼、關鍵函式與檔案、V1 限制、commit 連結。
-> 目前使用的 commit：[`80c4fb6`](https://github.com/joshhandsome/smf/commit/80c4fb65b313953226b2c0b3a2adf7886ac467cd)
+本節對應 commit [`80c4fb6`](https://github.com/joshhandsome/smf/commit/80c4fb65b313953226b2c0b3a2adf7886ac467cd)。先看大方向：**SMF 從 UE 的訂閱設定讀出「UE 後方的分店網段」，檢查後放入上下行規則，再透過 PFCP 告訴 UPF。**
+
+例如，本實驗中 UE 自己的 5G IP 是 `10.60.0.1`，後方分店網段是 `192.168.10.0/24`，裡面有電腦 A（`192.168.10.11`）與 B（`192.168.10.12`）。總公司送給 A 的封包，目的 IP 是 `192.168.10.11`，並不是 UE 的 `10.60.0.1`。因此，SMF 下發的規則也需要帶上「這條 UE 連線後方還有哪個網段」的資訊。
+
+```text
+這個 UE 的訂閱設定：192.168.10.0/24
+                  ↓
+datapath.go：讀取、檢查網段，填入上下行 PDI
+                  ↓
+pfcp_rules.go 的 PDI.FramedRoutes：在記憶體中保存網段
+                  ↓
+build_establishment.go：組成 PFCP 的 Framed-Route 欄位
+                  ↓
+既有 PFCP 流程送給 UPF，由 UPF／gtp5g 處理封包
+```
+
+正式功能的修改集中在三個檔案：
+
+| 檔案 | 白話說明 |
+|---|---|
+| `internal/context/pfcp_rules.go` | 增加一個欄位，讓 PDI 能記住 UE 後方的網段。 |
+| `internal/context/datapath.go` | 從訂閱讀取網段、檢查 V1 限制，再填進上下行 PDI。 |
+| `internal/pfcp/message/build_establishment.go` | 把記憶體中的網段組成 PFCP 欄位，交給既有傳送流程。 |
+
+#### 4.1.1 先理解 PDR、PDI 與 FAR
+
+可以把一條 PDR 理解成「符合哪些條件的封包，要交給哪些處理規則」：
+
+| 名稱 | 全名 | 在這裡的角色 |
+|---|---|---|
+| PDR | Packet Detection Rule | 一條封包辨識規則，包含 PDI，並關聯到 FAR 等處理規則。 |
+| PDI | Packet Detection Information | 存放這條 PDR 的**封包比對條件**，例如封包來自哪一側、UE IP、UE 後方網段。 |
+| FAR | Forwarding Action Rule | 指定命中規則後如何處理封包，例如轉送或丟棄，以及往哪裡轉送。 |
+
+所以「PDI 是 PDR 中實際比較的東西」可以再說精確一點：**PDI 存的是拿來比對的條件；真正拿封包去比較的是 UPF／gtp5g。** SMF 負責建立這些規則，不會在這裡逐包轉送資料。
+
+#### 4.1.2 第一個檔案：pfcp_rules.go，讓規則能存網段
+
+[查看程式碼](https://github.com/joshhandsome/smf/blob/80c4fb65b313953226b2c0b3a2adf7886ac467cd/internal/context/pfcp_rules.go)
+
+![PDI 結構新增 FramedRoutes 欄位](docs/images/smf/01-pdi-framed-routes.png)
+
+在既有的 `PDI` struct 中新增：
+
+```go
+// FramedRoutes contains canonical IPv4 CIDRs behind the UE (not UE addresses).
+FramedRoutes []string
+```
+
+`[]string` 是字串清單。例如這次會存：
+
+```go
+[]string{"192.168.10.0/24"}
+```
+
+這個欄位存的是 **UE 後方 LAN 的網段**；UE 自己的 IP 仍由原本的欄位保存。這一步只是讓 SMF 記憶體中的規則有地方放網段，還沒有產生或送出 PFCP 訊息。
+
+雖然型別是清單，V1 的檢查仍限制只能設定一個網段，並不代表目前已支援多網段。
+
+#### 4.1.3 第二個檔案：datapath.go，讀取訂閱並填入規則
+
+[查看程式碼](https://github.com/joshhandsome/smf/blob/80c4fb65b313953226b2c0b3a2adf7886ac467cd/internal/context/datapath.go)
+
+**第一步：新增 ipv4FramedRoutes()，從這條連線的資料讀出網段。**
+
+![ipv4FramedRoutes 讀取訂閱並檢查 V1 限制](docs/images/smf/02-read-and-validate-subscription.png)
+
+```go
+func (dataPath *DataPath) ipv4FramedRoutes(smContext *SMContext) ([]string, error) {
+    dnn := smContext.DnnConfiguration
+    // 後續檢查與回傳，見下方說明。
+}
+```
+
+上面是省略函式內容的節錄。`smContext` 可以理解成「SMF 保存這個 UE 的**這一條 PDU session** 資料的 struct」，裡面有 UE IP、所選 DNN 的設定等資訊。同一個 UE 可以有多條 PDU session，因此這裡不是存放該 UE 所有連線的大資料夾。
+
+DNN（Data Network Name）是 UE 要連線的資料網路名稱，例如 `internet`。但這行的變數 `dnn`：
+
+```go
+dnn := smContext.DnnConfiguration
+```
+
+存的並不是名稱字串，而是**這個 UE 在所選 DNN 下的訂閱設定物件**。可以用以下方式理解資料關係：
+
+```text
+這個 UE 的這條 PDU session
+  ├─ UE IP：10.60.0.1
+  ├─ 選擇的 DNN：internet
+  └─ 該 UE 在這個 DNN 下的訂閱設定
+       └─ Ipv4FrameRouteList
+            └─ Ipv4Mask："192.168.10.0/24"
+```
+
+因此，「拿這個網路有哪些網段可以使用 Framed Route」應改成：**拿這個 UE 在這個 DNN 的訂閱中，配置給它的後方網段。** 兩個 UE 即使使用相同的 DNN，也可以有不同的分店網段。
+
+`DnnConfiguration.Ipv4FrameRouteList` 是既有 OpenAPI 資料模型就有的欄位；這次新增的是讀取與處理它的邏輯，以及 SMF 內部的 `PDI.FramedRoutes` 欄位。[既有 DnnConfiguration 模型](https://github.com/free5gc/openapi/blob/89accd9890ce/models/model_udm_sdm_dnn_configuration.go)
+
+**第二步：取出網段文字，解析並整理成標準格式。**
+
+```go
+route := dnn.Ipv4FrameRouteList[0]
+prefix, err := netip.ParsePrefix(route.Ipv4Mask)
+```
+
+在這兩行之前，函式已檢查清單只能有一筆，因此 `[0]` 就是取出唯一那筆設定。不是任意忽略其他筆：如果設定了兩筆，前面的檢查就會回傳錯誤。
+
+`route.Ipv4Mask` 雖然名稱有 Mask，在此存放的是完整 CIDR 網段文字，例如 `"192.168.10.0/24"`。`ParsePrefix()` 將它解析成程式可以檢查、操作的 IP 網段；格式錯誤時會取得 `err`，由後續檢查拒絕。
+
+```go
+prefix = prefix.Masked()
+```
+
+這行把主機位元清掉。例如輸入 `192.168.10.11/24`，會整理成 `192.168.10.0/24`。這是 SMF 的處理方式；本專案 WebConsole 的前端驗證更嚴格，會先要求使用者填標準網段。
+
+**第三步：檢查分店網段不能包含 UE 自己的 5G IP。**
+
+```go
+ueAddr, _ := netip.AddrFromSlice(smContext.PDUAddress.To4())
+if prefix.Contains(ueAddr) {
+    return nil, fmt.Errorf("framed route V1 must not contain the UE address: %s", prefix)
+}
+```
+
+逐段理解：
+
+- `smContext.PDUAddress`：這條 PDU session 的 UE IP，本實驗是 `10.60.0.1`。
+- `.To4()`：取出 IPv4 表示；函式前面已確認它確實是 IPv4。
+- `netip.AddrFromSlice(...)`：轉成可與 `prefix` 搭配檢查的位址型別，**IP 本身沒有改變**。第二個回傳值是轉換是否成功；`_` 表示此處不接收它。
+- `prefix.Contains(ueAddr)`：問「這個分店網段有沒有包含 UE 自己的 IP？」有的話就回傳錯誤。
+
+| UE 自己的 IP | 訂閱填入的分店網段 | 這項檢查的結果 |
+|---|---|---|
+| `10.60.0.1` | `192.168.10.0/24` | 沒有包含 UE IP，通過。 |
+| `10.60.0.1` | `10.60.0.0/24` | 包含 UE IP，拒絕。 |
+
+這是**本專案 V1 刻意加入的限制**，讓 UE 自己的位址與後方 LAN 網段分開；不是宣稱 Framed Routing 標準一律禁止這種配置。
+
+**第四步：回傳整理好的網段。**
+
+```go
+return []string{prefix.String()}, nil
+```
+
+回傳兩個值：網段字串清單，以及錯誤。`nil` 表示沒有錯誤。以本實驗為例，結果就是 `[]string{"192.168.10.0/24"}`。
+
+如果訂閱根本沒有設定 IPv4 Framed Route，且沒有 IPv6 Framed Route，函式會提早回傳 `nil, nil`：代表「沒有需要加入的網段，也沒有錯誤」，讓一般 UE 繼續走原本流程。
+
+**第五步：呼叫函式，把網段填進上下行的 PDI。**
+
+![建立規則前檢查 Framed Route，並填入上下行 PDI](docs/images/smf/03-fill-uplink-downlink-pdi.png)
+
+在 `ActivateTunnelAndPDR()` 開頭新增：
+
+```go
+framedRoutes, err := dataPath.ipv4FramedRoutes(smContext)
+if err != nil {
+    return err
+}
+```
+
+意思是「先讀取與檢查訂閱；設定不符合 V1 就停止，還不要分配後續 tunnel／PDR 資源」。成功後，`framedRoutes` 就保存剛才回傳的網段清單。
+
+接著在原本建立 `ULPDR.PDI` 與 `DLPDR.PDI` 的 struct 初始化中，都加入：
+
+```go
+FramedRoutes: framedRoutes,
+```
+
+冒號左側是 PDI 的欄位名稱，右側是剛才取得的變數。白話就是：「把讀到的分店網段放進這條規則。」
+
+| 方向 | 例子 | 網段在封包辨識上的用途 |
+|---|---|---|
+| 上行 UL：分店 → 總公司 | A 送出封包，來源 IP 是 `192.168.10.11`。 | 讓 UPF／gtp5g 能依後方網段處理來源為分店設備的封包。 |
+| 下行 DL：總公司 → 分店 | 總公司送給 A，目的 IP 是 `192.168.10.11`。 | 讓 UPF／gtp5g 能把送往分店網段的封包對應到這條 UE session。 |
+
+這裡只是補入網段資訊，原本 PDI 中的來源介面、tunnel 等條件仍然存在。
+
+#### 4.1.4 第三個檔案：build_establishment.go，組成 PFCP 欄位
+
+[查看程式碼](https://github.com/joshhandsome/smf/blob/80c4fb65b313953226b2c0b3a2adf7886ac467cd/internal/pfcp/message/build_establishment.go)
+
+PFCP 是 SMF 與 UPF 溝通規則的協定。前面得到的是 **SMF 程式記憶體中的資料**；這一步要把資料組成 PFCP 能表示的欄位。
+
+![newPDIIE 將網段包成 Framed-Route IE 並加入 PDI](docs/images/smf/04-encode-pfcp-framed-route.png)
+
+在 `newPDIIE()` 中新增：
+
+```go
+for _, prefix := range pdi.FramedRoutes {
+    // RFC 2865 section 5.22: use this session's UE as gateway, metric 1.
+    children = append(children, ie.NewFramedRoute(prefix+" 0.0.0.0 1"))
+}
+```
+
+可以拆成三個動作來看。
+
+**動作一：從 PDI 拿出每一個網段。**
+
+```go
+for _, prefix := range pdi.FramedRoutes
+```
+
+`range` 逐筆讀取清單；`_` 表示不需要該筆的索引，`prefix` 是該筆網段字串。V1 只有一筆，所以這次的 `prefix` 就是 `"192.168.10.0/24"`。若沒有設定 Framed Route，清單為空，這段迴圈就不會新增任何欄位。
+
+**動作二：組出 Framed Route 的內容，再建立對應欄位。**
+
+```go
+ie.NewFramedRoute(prefix + " 0.0.0.0 1")
+```
+
+字串相加後變成：
+
+```text
+192.168.10.0/24 0.0.0.0 1
+└─目的網段─────┘ └─閘道─┘ └metric
+```
+
+- `192.168.10.0/24`：UE 後方的分店網段。
+- `0.0.0.0`：此 Framed-Route 格式中表示使用該用戶的位址作為 gateway；在這裡對應這條 session 的 UE。不是把目的網段改成預設路由。
+- `1`：路由 metric（路由成本值），不是 QoS 等級。
+
+IE（Information Element）可以理解成「訊息裡的一個欄位」。`ie.NewFramedRoute(...)` 用既有的函式，建立一個型別為 Framed-Route、內容為上述字串的 PFCP IE。**呼叫這個函式還不會送出訊息，也不會直接執行 Linux 路由設定。**
+
+**動作三：把新欄位加入 PDI 的內容清單。**
+
+```go
+children = append(children, ...)
+```
+
+`children` 是「這個 PDI 內含哪些 IE」的清單，原本就可能有來源介面、UE IP 等欄位。`append` 是將新的 Framed-Route IE 加到清單尾端。
+
+原始程式把動作二、三寫在同一行。若只為了方便閱讀，可等價拆成以下教學寫法：
+
+```go
+routeText := prefix + " 0.0.0.0 1"
+routeIE := ie.NewFramedRoute(routeText)
+children = append(children, routeIE)
+```
+
+最後沿用原本這行：
+
+```go
+return ie.NewPDI(children...), nil
+```
+
+`ie.NewPDI(...)` 把清單中的小欄位包成一個 PDI 大欄位；`children...` 是 Go 語法，意思是將清單展開成函式參數。`nil` 表示沒有錯誤。
+
+```text
+PDI（組合型欄位）
+  ├─ 原有的來源介面等欄位
+  ├─ 原有的 UE IP／tunnel 等欄位（依該條規則而定）
+  └─ 新增 Framed-Route："192.168.10.0/24 0.0.0.0 1"
+                  ↓
+放進 PDR，組成完整 PFCP 訊息
+                  ↓
+由既有傳送流程送到 UPF
+```
+
+`newPDIIE()` 是共用的 PDI 建構函式，建立或更新 PDR 時可沿用這段組裝邏輯。但這**不等於已實作訂閱變更即時同步**：目前修改訂閱網段後仍需重建 session。
+
+#### 4.1.5 V1 的檢查範圍與責任邊界
+
+以下是這一版實作的限制，不是 Framed Routing 標準的全部能力：
+
+| 項目 | V1 行為 |
+|---|---|
+| 未設定 Framed Route | 沒有 IPv4／IPv6 route 時回到原本流程。 |
+| 網段數量 | 啟用時恰好一個 IPv4 prefix，超過一個就拒絕。 |
+| 位址版本 | UE 必須有 IPv4 位址；不接受 IPv6 Framed Route。 |
+| 網段格式 | 必須可解析為 IPv4 CIDR，拒絕 `/0`，並用 `Masked()` 整理主機位元。 |
+| 網段位址檢查 | 對整理後的網路位址呼叫 `IsGlobalUnicast()`；私有位址如 `192.168.10.0` 也可以通過，不是限定公網 IP。 |
+| 與 UE IP 的關係 | 後方網段不能包含 UE 自己的 PDU session IP。 |
+| UPF 路徑 | 限單一 UPF；不處理多 UPF／ULCL 路徑。 |
+| Dual Connectivity | `ActivateDcTunnelAndPDR()` 偵測到 Framed Route 設定時直接拒絕，V1 不支援雙重連線流程。 |
+
+SMF 這三個檔案完成的是「**從訂閱取得網段 → 建立規則內容 → 透過 PFCP 傳給 UPF**」。LAN 裝置的 IP 配置、CPE 的 Linux 轉送、DN／host 路由與 downlink mark，仍由實驗環境設定；不是新增這個欄位後就會自動配置。實際環境與封包路徑見本報告第 3、5 節。
+
 
 ### 4.2 UPF
 
